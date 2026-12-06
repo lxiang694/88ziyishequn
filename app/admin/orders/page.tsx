@@ -25,6 +25,38 @@ function CopyIconButton({ value, label }: { value: string; label: string }) {
   )
 }
 
+type MyshipTransfer = {
+  marketplace_id: string
+  part_no: number
+  part_count: number
+  status: 'exported' | 'confirmed'
+  external_order_no: string | null
+}
+
+/** 直接顯示已確認的 CM 編號；拆單時逐筆顯示，待核對的匯出單不誤報為成功。 */
+function MyshipNumbers({ transfers }: { transfers?: MyshipTransfer[] }) {
+  if (!transfers?.length) return null
+  return (
+    <div className="mt-1.5 space-y-1">
+      {transfers.map((t, i) => (
+        <div key={t.marketplace_id + '-' + t.part_no + '-' + i} className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          <span className="text-[12px] font-medium text-gray-500">
+            賣貨便{t.part_count > 1 ? ` ${t.part_no}/${t.part_count}` : ''}
+          </span>
+          {t.status === 'confirmed' && t.external_order_no ? (
+            <>
+              <span className="break-all font-mono text-[12px] font-bold text-green-700">{t.external_order_no}</span>
+              <CopyIconButton value={t.external_order_no} label="賣貨便訂單號" />
+            </>
+          ) : (
+            <span className="text-[12px] font-medium text-amber-700">待核對・尚無單號</span>
+          )}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 const ORDER_STATUSES = ['待確認','已確認','備貨中','已出貨','已到店','已取消']
 /** 商品關鍵字比對到的明細，讓人一眼看出這筆訂單為什麼會出現在篩選結果裡 */
 function matchedText(order: any): string {
@@ -191,6 +223,7 @@ function OrderRow({ order, onStatusChange, onDelete, selected, onToggleSelect }:
         </td>
         <td className="px-3 py-4">
           <span className="font-mono font-bold text-gray-800 text-[13px]">{order.order_no}</span>
+          <MyshipNumbers transfers={order.myship_transfers} />
           {matched && <p className="mt-1 max-w-[16rem] truncate text-[12px] font-medium text-amber-700" title={matched}>📦 {matched}</p>}
         </td>
         <td className="px-3 py-4 text-gray-500 text-[13px] whitespace-nowrap">{formatDateTime(order.created_at)}</td>
@@ -243,6 +276,8 @@ function OrderRow({ order, onStatusChange, onDelete, selected, onToggleSelect }:
                 <span className="font-mono text-[13px] font-bold text-gray-800 break-all">{order.order_no}</span>
                 <span className={'status-badge flex-shrink-0 ' + getStatusColor(newStatus)}>{newStatus}</span>
               </div>
+
+              <MyshipNumbers transfers={order.myship_transfers} />
 
               <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="font-semibold text-gray-800">{order.customer_name}</span>
@@ -326,6 +361,12 @@ function OrderRow({ order, onStatusChange, onDelete, selected, onToggleSelect }:
                   </div>
                   <p className="text-green-700 text-sm font-semibold mt-0.5">{detail.county}{detail.district}</p>
                   <p className="text-gray-500 text-sm mt-1 leading-relaxed">{detail.store_address}</p>
+                  <div className="mt-4 pt-3 border-t border-gray-100">
+                    <p className="font-bold text-gray-600 text-[13px]">賣貨便轉單資訊</p>
+                    {detail.myship_transfers?.length
+                      ? <MyshipNumbers transfers={detail.myship_transfers} />
+                      : <p className="mt-1 text-[13px] text-gray-500">尚無賣貨便轉單紀錄</p>}
+                  </div>
                   <div className="mt-4 pt-4 border-t border-gray-100">
                     <p className="font-bold text-gray-600 text-[13px] uppercase tracking-wider mb-2">更新訂單狀態</p>
                     <div className="flex gap-2">
@@ -472,7 +513,7 @@ function OrdersContent() {
 
       <div className="card p-4 mb-5 space-y-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_9rem_8rem]">
-          <input className="form-input py-2" style={{ height: '44px' }} placeholder="搜尋訂單號、姓名、手機..."
+          <input className="form-input py-2" style={{ height: '44px' }} placeholder="搜尋網站／賣貨便訂單號、姓名、手機..."
             value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} />
           {/* 商品關鍵字跟期間篩選可以同時用：「這個月誰買了紫蘇油」是常見的問法 */}
           <input type="search" className="form-input py-2" style={{ height: '44px' }} placeholder="商品關鍵字，如：紫蘇油 3瓶"
@@ -534,7 +575,7 @@ function OrdersContent() {
                     <input type="checkbox" className="w-4 h-4 rounded accent-green-700 cursor-pointer" checked={allSelected} onChange={toggleSelectAll} />
                   </th>
                   <th className="w-8 pl-2 pr-2 py-3"></th>
-                  {['訂單編號','下單時間','姓名','手機','門市','金額','狀態','操作'].map(h => (
+                  {['訂單編號／賣貨便','下單時間','姓名','手機','門市','金額','狀態','操作'].map(h => (
                     <th key={h} className="text-left px-3 py-3 font-bold text-gray-600 whitespace-nowrap">{h}</th>
                   ))}
                 </tr>

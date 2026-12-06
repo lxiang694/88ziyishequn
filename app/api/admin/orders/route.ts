@@ -34,6 +34,23 @@ export async function GET(req: NextRequest) {
 
   const productTerms = productKeywordTerms(searchParams.get('product'))
 
+  // 賣貨便成功單號儲存在 myship_transfers，不在 orders 欄位。
+  // 只在輸入 CM 單號時跨表搜尋，避免一般姓名／手機搜尋多做全表比對。
+  let myshipOrderIds: number[] = []
+  if (/^CM[0-9]*$/i.test(search)) {
+    const { data: transfers, error: transferSearchError } = await supabaseAdmin
+      .from('myship_transfers')
+      .select('order_id')
+      .eq('status', 'confirmed')
+      .ilike('external_order_no', `%${search}%`)
+      .not('order_id', 'is', null)
+      .limit(1000)
+    if (transferSearchError) {
+      return NextResponse.json({ success: false, error: transferSearchError.message }, { status: 500 })
+    }
+    myshipOrderIds = Array.from(new Set((transfers || []).map(t => t.order_id).filter((id): id is number => typeof id === 'number')))
+  }
+
   const todayTW = getTWToday()
 
   // 有商品關鍵字時用 !inner 嵌入商品明細：下面對 order_items 的條件會連帶
@@ -48,7 +65,11 @@ export async function GET(req: NextRequest) {
     .order('created_at', { ascending: false })
     .range(offset, offset + limit - 1)
 
-  if (search) query = query.or(`order_no.ilike.%${search}%,customer_name.ilike.%${search}%,phone.ilike.%${search}%`)
+  if (search) {
+    const clauses = [`order_no.ilike.%${search}%`, `customer_name.ilike.%${search}%`, `phone.ilike.%${search}%`]
+    if (myshipOrderIds.length) clauses.push(`id.in.(${myshipOrderIds.join(',')})`)
+    query = query.or(clauses.join(','))
+  }
   if (status) query = query.eq('order_status', status)
   for (const filter of productKeywordFilters(productTerms)) {
     query = query.or(filter, { referencedTable: 'order_items' })
@@ -85,6 +106,24 @@ export async function GET(req: NextRequest) {
 
   const rows: any[] = data || []
 
+  // 一筆網站訂單可能拆成不同賣場的多筆轉單，必須回傳陣列，不能只取第一筆。
+  const myshipByOrder = new Map<number, any[]>()
+  if (rows.length) {
+    const { data: transfers, error: myshipError } = await supabaseAdmin
+      .from('myship_transfers')
+      .select('order_id, marketplace_id, part_no, part_count, status, external_order_no, confirmed_at')
+      .in('order_id', rows.map(r => r.id))
+      .in('status', ['exported', 'confirmed'])
+      .order('part_no', { ascending: true })
+    if (myshipError) return NextResponse.json({ success: false, error: myshipError.message }, { status: 500 })
+    for (const transfer of transfers || []) {
+      if (transfer.order_id == null) continue
+      const list = myshipByOrder.get(transfer.order_id) || []
+      list.push(transfer)
+      myshipByOrder.set(transfer.order_id, list)
+    }
+  }
+
   // 以手機號為客戶識別，算出「這筆是該客戶第幾次購買」與「累計購買次數」（不計已取消）
   const phones = Array.from(new Set(rows.map((r: any) => r.phone).filter(Boolean)))
   const seqByOrderId: Record<string, number> = {}
@@ -106,6 +145,7 @@ export async function GET(req: NextRequest) {
   const withSeq = rows.map(({ order_items, ...r }: any) => ({
     ...r,
     matched_items: order_items ?? null,               // 商品關鍵字比對到的明細（沒用商品篩選時為 null）
+    myship_transfers: myshipByOrder.get(r.id) || [],   // 對應的全部有效賣貨便轉單
     purchase_seq: seqByOrderId[r.id] ?? null,        // 這筆是第幾次購買（已取消的訂單為 null）
     customer_orders: totalByPhone[r.phone] ?? 0,      // 該客戶累計購買次數
   }))
