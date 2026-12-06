@@ -37,6 +37,15 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
     finally { setUpdating(false) }
   }
 
+  const copyMyshipNumber = async (number: string) => {
+    try {
+      await navigator.clipboard.writeText(number)
+      toast.success('已複製賣貨便訂單號')
+    } catch {
+      toast.error('複製失敗，請手動選取')
+    }
+  }
+
   if (loading) return <div className="py-16 text-center text-gray-600">載入中...</div>
   if (!order) return <div className="py-16 text-center text-gray-500">訂單不存在</div>
 
@@ -65,6 +74,35 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
           </div>
         </div>
         <div className="mt-3"><span className={`status-badge ${getStatusColor(order.order_status)} text-base`}>{order.order_status}</span></div>
+      </div>
+
+      {/* 賣貨便轉單：同一張訂單可能拆成多張不同賣場單號 */}
+      <div className="card p-5 mb-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold text-gray-800">賣貨便轉單資訊</h2>
+          <Link href="/admin/myship" className="text-sm font-semibold text-green-700 hover:underline">前往轉單管理</Link>
+        </div>
+        {order.myship_transfers?.length ? (
+          <div className="space-y-3">
+            {order.myship_transfers.map((transfer: any, index: number) => (
+              <div key={transfer.marketplace_id + '-' + transfer.part_no + '-' + index}
+                className="rounded-xl border border-gray-100 bg-gray-50 p-3">
+                <p className="mb-1 text-[13px] font-semibold text-gray-500">
+                  賣貨便{transfer.part_count > 1 ? `・第 ${transfer.part_no}/${transfer.part_count} 筆` : ''}・賣場 {transfer.marketplace_id}
+                </p>
+                {transfer.status === 'confirmed' && transfer.external_order_no ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="break-all font-mono text-base font-bold text-green-700">{transfer.external_order_no}</span>
+                    <button type="button" onClick={() => copyMyshipNumber(transfer.external_order_no)}
+                      className="rounded-lg border border-green-200 px-3 py-1.5 text-sm font-bold text-green-700 hover:bg-green-50">
+                      複製單號
+                    </button>
+                  </div>
+                ) : <p className="text-sm font-semibold text-amber-700">已匯出・待核對，尚無成功單號</p>}
+              </div>
+            ))}
+          </div>
+        ) : <p className="text-sm text-gray-500">尚無賣貨便轉單紀錄</p>}
       </div>
 
       {/* Customer info */}
