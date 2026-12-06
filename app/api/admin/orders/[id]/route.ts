@@ -10,7 +10,16 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   const { data, error } = await supabaseAdmin
     .from('orders').select('*, order_items(*)').eq('id', params.id).single()
   if (error) return NextResponse.json({ success: false, error: '訂單不存在' }, { status: 404 })
-  return NextResponse.json({ success: true, data })
+
+  const { data: transfers, error: transferError } = await supabaseAdmin
+    .from('myship_transfers')
+    .select('order_id, marketplace_id, part_no, part_count, status, external_order_no, confirmed_at')
+    .eq('order_id', params.id)
+    .in('status', ['exported', 'confirmed'])
+    .order('part_no', { ascending: true })
+  if (transferError) return NextResponse.json({ success: false, error: transferError.message }, { status: 500 })
+
+  return NextResponse.json({ success: true, data: { ...data, myship_transfers: transfers || [] } })
 }
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
