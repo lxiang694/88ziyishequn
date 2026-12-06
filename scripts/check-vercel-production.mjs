@@ -1,6 +1,6 @@
 /**
- * GitHub PR release gate: do not accept a green build as proof that Vercel
- * Preview deployed. Vercel publishes a separate "Vercel" commit status.
+ * GitHub main release verification: a green build is not proof that
+ * production deployed. Vercel publishes a separate "Vercel" commit status.
  *
  * This job only reads commit statuses. It does not deploy, merge, or expose
  * any Vercel environment variables.
@@ -41,19 +41,24 @@ try {
     const status = await latestVercelStatus()
     const state = status?.state ?? 'not-reported'
     if (state !== lastState) {
-      console.log(`Vercel Preview: ${state}`)
+      console.log(`Vercel Production: ${state}`)
       if (status?.target_url) console.log(`Deployment details: ${status.target_url}`)
       lastState = state
     }
 
     if (state === 'success') {
-      console.log('Vercel Preview is deployed successfully for this exact PR head SHA.')
+      // A skipped deployment can also report success. Accept only the known completed message.
+      if (status?.description !== 'Deployment has completed') {
+        console.error(`Vercel returned success without a confirmed deployment: ${status?.description ?? 'no description'}`)
+        process.exit(1)
+      }
+      console.log('Vercel Production is deployed successfully for this exact main SHA.')
       process.exit(0)
     }
 
     if (state === 'failure' || state === 'error') {
-      console.error('Vercel Preview FAILED. Do not merge this PR.')
-      console.error('Inspect the deployment in Vercel > Deployments > Build Logs, fix it, and push a new commit.')
+      console.error('Vercel Production FAILED. Do not report this release as deployed.')
+      console.error('Inspect the deployment in Vercel > Deployments > Build Logs, fix it or restore the last known good production deployment.')
       if (status?.target_url) console.error(`Deployment details: ${status.target_url}`)
       process.exit(1)
     }
@@ -61,10 +66,10 @@ try {
     await new Promise(resolve => setTimeout(resolve, intervalMs))
   }
 
-  console.error('Timed out waiting for Vercel Preview status for this exact PR head SHA.')
-  console.error('Check that Vercel is connected to this repository and that Preview deployment is enabled for this branch.')
+  console.error('Timed out waiting for Vercel Production status for this exact PR head SHA.')
+  console.error('Check that Vercel is connected to this repository and that automatic deployment is enabled for main.')
   process.exit(1)
 } catch (err) {
-  console.error('Unable to verify Vercel Preview deployment:', err instanceof Error ? err.message : err)
+  console.error('Unable to verify Vercel Production deployment:', err instanceof Error ? err.message : err)
   process.exit(1)
 }

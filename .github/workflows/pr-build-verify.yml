@@ -7,14 +7,16 @@ on:
 
 permissions:
   contents: read
-  statuses: read
 
 jobs:
   production-build:
     name: Build and tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -30,17 +32,3 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: test
           SUPABASE_SERVICE_ROLE_KEY: test
           JWT_SECRET: validation-only-placeholder
-
-  preview-deployment:
-    name: Preview deployment (Vercel)
-    runs-on: ubuntu-latest
-    timeout-minutes: 14
-    # vercel.json explicitly excludes previews of claude/** branches.
-    if: ${{ !startsWith(github.head_ref, 'claude/') }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Verify Vercel status for this PR head commit
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          TARGET_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node scripts/check-vercel-preview.mjs
