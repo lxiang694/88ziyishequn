@@ -27,3 +27,13 @@ jobs:
         run: node scripts/check-vercel-production.mjs
       - name: Smoke test public storefront
         run: curl --fail --silent --show-error --location --max-time 25 --retry 2 --output /dev/null https://www.88ziyishequn.com/
+      - name: Smoke test nutrient encyclopedia
+        run: |
+          curl --fail --silent --show-error --location --max-time 25 --retry 2 https://www.88ziyishequn.com/health-articles/nutrients > nutrient-list.html
+          grep -q '營養素百科' nutrient-list.html
+          if grep -q '暫時無法載入，請稍後再試' nutrient-list.html; then exit 1; fi
+          detail=$(grep -oE 'href="/health-articles/nutrients/[a-z0-9-]+"' nutrient-list.html | sed -n '1p' | cut -d'"' -f2 || true)
+          if [ -n "$detail" ]; then
+            curl --fail --silent --show-error --location --max-time 25 "https://www.88ziyishequn.com$detail" > nutrient-detail.html
+            grep -q '對身體有什麼作用' nutrient-detail.html
+          fi

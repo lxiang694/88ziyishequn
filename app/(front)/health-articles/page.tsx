@@ -49,6 +49,15 @@ export default async function ArticlesListPage() {
           </p>
         </div>
 
+        <div className="grid grid-cols-2 gap-2 mb-5 max-w-lg mx-auto" aria-label="健康知識分類">
+          <span aria-current="page" className="min-h-[48px] flex items-center justify-center rounded-xl bg-green-800 text-white font-bold">健康文章</span>
+          <Link href="/health-articles/nutrients" className="min-h-[48px] flex items-center justify-center rounded-xl bg-white border border-green-200 text-green-900 font-bold hover:bg-green-50">營養素百科</Link>
+        </div>
+        <Link href="/health-articles/nutrients" className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#285840] text-white rounded-2xl px-5 py-5 sm:px-7 mb-8">
+          <div><h2 className="font-bold text-xl sm:text-2xl">認識身體需要的營養素</h2><p className="mt-1 text-green-50 text-sm sm:text-base">查找營養素的作用、體內運作方式、缺乏風險及天然食物來源</p></div>
+          <span className="text-green-900 bg-white font-bold rounded-xl px-4 py-3 shrink-0 text-center group-hover:bg-green-50">探索營養素百科 →</span>
+        </Link>
+
         {articles.length === 0 ? (
           <div className="text-center py-20 text-gray-600">
             <p className="text-5xl mb-4">📝</p>
