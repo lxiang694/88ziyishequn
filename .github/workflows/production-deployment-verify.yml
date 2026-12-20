@@ -1,0 +1,29 @@
+name: Production deployment verification
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  statuses: read
+
+jobs:
+  verify-production:
+    name: Verify production deployment
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify Vercel deployment for this main commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ github.sha }}
+        run: node scripts/check-vercel-production.mjs
+      - name: Smoke test public storefront
+        run: curl --fail --silent --show-error --location --max-time 25 --retry 2 --output /dev/null https://www.88ziyishequn.com/
