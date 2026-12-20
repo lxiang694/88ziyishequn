@@ -1482,7 +1482,7 @@ export const NUTRIENT_SEEDS: Nutrient[] = [
       "利用：支持排便及腸道功能"
     ],
     "deficiency": [
-      "攝取不足可能增加便祕風險；排便異常亦有其他原因"
+      "攝取不足可能增加排便不順風險；排便異常亦有其他原因"
     ],
     "risk_groups": "蔬果、全穀及豆類攝取少者",
     "food_sources": [
