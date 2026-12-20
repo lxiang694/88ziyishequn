@@ -45,7 +45,7 @@ export default function AdminArticlesPage() {
           <h1 className="text-2xl font-bold text-gray-800">健康知識文章</h1>
           <p className="text-gray-600 text-sm mt-0.5">共 {articles.length} 篇</p>
         </div>
-        <Link href="/admin/articles/new" className="btn-primary">+ 新增文章</Link>
+        <div className="flex flex-wrap gap-2 justify-end"><Link href="/admin/nutrients" className="btn-secondary">營養素百科管理</Link><Link href="/admin/articles/new" className="btn-primary">+ 新增文章</Link></div>
       </div>
 
       {loading ? (
