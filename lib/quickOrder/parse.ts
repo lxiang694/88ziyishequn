@@ -103,8 +103,14 @@ const MAX_QTY = 999
 export function parseItems(text: string): ParsedItem[] {
   const out: ParsedItem[] = []
 
-  for (const chunk of text.split(ITEM_SPLIT_RE)) {
-    const seg = chunk.trim()
+  const digits: Record<string,string> = {一:'1',二:'2',兩:'2',三:'3',四:'4',五:'5',六:'6',七:'7',八:'8',九:'9',十:'10'}
+  const cleaned = text.replace(/([^一二三四五六七八九十百兩])([一二三四五六七八九十兩])(?=\s*(?:瓶|盒|包|罐|組|件|支)(?:[\s、,，+。]|$))/g,
+    (_, before, n) => before+' '+digits[n])
+    .replace(/([^\s])[ \t]*\+[ \t]*(\d{1,3})(?=$|[\s、,，。])/g,'$1 X$2')
+    .replace(/(枕(?:頭)?(?:\s*[SML])?)\s*([一二三四五六七八九十兩]|\d{1,2})顆(?=$|[\s、,，。])/gi,(_,k,n)=>k+' X'+(digits[n]||n))
+  for (const chunk of cleaned.split(ITEM_SPLIT_RE)) {
+    const seg = chunk.trim().replace(/^(?:麻煩|請)?(?:幫我訂購|幫我訂|我要訂|我要買|我想訂|再加|加購)\s*/,'').replace(/[。！!]+$/,'').trim()
+    if (/^(?:謝謝|感謝|麻煩了|謝謝您|謝謝你)$/.test(seg)) continue
     if (!seg) continue
 
     // 同一段裡可能有多個 X 數量（「葉黃素X2 紫蘇油X1」中間只有空白），
@@ -154,7 +160,12 @@ function clampQty(n: number): number {
  */
 export function parseQuickOrder(input: string): ParsedOrder {
   const warnings: string[] = []
-  const text = joinPhoneDigits(toHalfWidth(input || '')).trim()
+  const text = joinPhoneDigits(toHalfWidth(input || '').replace(/\+886[ -]?9(?=[\d -]{8})/g,'09')).trim()
+    .replace(/^(?:我是|收件人是)\s*([一-鿿]{2,4})(?=[，,\s])/,'$1')
+    .replace(/([一-鿿])[,，]\s*(?=09\d{8})/g,'$1 ')
+    .replace(/(09\d{8})[,， \t]+(?:(?:7-?11|小七)(?!\d)[ \t]*)?/gi,'$1 ')
+    .replace(/門市[,，][ \t]*/g,'門市 ')
+    .replace(/^(?:麻煩|請)?(?:幫我訂購|幫我訂|我要訂|我要買|我想訂|再加|加購)\s*(?=\S)/gm,'')
 
   if (!text) {
     return { customer_name: '', phone: '', store_query: '', store_address: '', items: [], warnings: ['沒有內容'] }

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase'
 import { requirePermission } from '@/lib/adminMiddleware'
 import { sanitizeOrderSearch } from '@/lib/adminOrderSearch'
-import { parseQuickOrder } from '@/lib/quickOrder/parse'
+import { norm } from '@/lib/storeSearch'
+import { parseQuickOrder, joinPhoneDigits, toHalfWidth } from '@/lib/quickOrder/parse'
 import {
   matchVariants, matchStores, isConfident, stripStoreNoise,
   rankStoresByAddress, matchStoresByAddress, extractRoad,
@@ -42,6 +43,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: false, error: '內容過長' }, { status: 400 })
   }
 
+  const phones = new Set(joinPhoneDigits(toHalfWidth(text).replace(/\+886[ -]?9/g,'09')).match(/09\d{8}/g))
+  if (phones.size > 1) return NextResponse.json({success:false,error:'發現多組手機號碼，請一次貼上一位顧客的訊息。'}, {status:400})
   const parsed = parseQuickOrder(text)
 
   // ── 商品 ────────────────────────────────────────────────
@@ -58,8 +61,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: false, error: '讀取商品失敗' }, { status: 500 })
   }
 
-  const items = parsed.items.map(item => {
-    const candidates = matchVariants(item.raw, (products || []) as ProductRow[], 5)
+  const catalog = (products || []) as ProductRow[]
+  const keys = parsed.items.map(i=>norm(i.raw))
+  const aliases = keys.length ? (await supabaseAdmin.from('shop_search_terms').select('term,products').in('term', keys)).data : []
+  const items = parsed.items.map((item,index) => {
+    const key = keys[index]
+    const ids:number[] = aliases?.find((a:any)=>a.term===key)?.products || []
+    const q = key.replace(/^(?:omega[\s-]?3|歐米伽3)$/,'魚油').replace(/^(?:記憶枕|枕頭|頸枕)/,'護頸枕').replace(/^coq10$/,'輔酶q10').replace(/維他命/g,'維生素')
+    const size = q.match(/枕\s*([sml])(?:款)?$/i)?.[1]
+    const base = size ? q.replace(/\s*[sml](?:款)?$/i,'') : q
+    const candidates = matchVariants(base,catalog,10000).map(c=>{
+      const direct = base.length>=2 && norm(c.product_name).includes(base)
+      if (!direct && !ids.includes(c.product_id)) return c
+      const exactSize = size && norm(c.variant_name).startsWith(size)
+      return {...c, score:exactSize ? 1.4 : size ? 0 : Math.max(c.score,0.68)}
+    }).sort((a,b)=>b.score-a.score).slice(0,5)
     const top = candidates[0]
     // 分數太低就不預選。看起來已經選好、其實選錯，比空著更危險
     const autoSelect = top && top.score >= MIN_AUTO_SCORE ? top : null
@@ -68,7 +84,7 @@ export async function POST(req: NextRequest) {
       quantity: item.quantity,
       selected: autoSelect,
       candidates,
-      confident: isConfident(candidates),
+      confident: !ids.length && !size && isConfident(candidates),
       stock_warning: autoSelect && autoSelect.stock_qty < item.quantity
         ? `庫存只剩 ${autoSelect.stock_qty}`
         : null,

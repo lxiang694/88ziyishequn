@@ -78,6 +78,26 @@ export default function QuickOrderPage() {
 
   const [result, setResult] = useState<{ order_no: string; confirm_text: string; source_recorded: boolean } | null>(null)
 
+  const [review,showReview]=useState(false)
+  const [boxOpen,showBox]=useState(false)
+  const [original,remember]=useState('')
+  const changed=parsed && text.trim()!==original.trim()
+  const snapshot={text,name,phone,note,source,store,storeCandidates,items,warnings,parsed,original}
+  const [drafts,keep]=useState<Array<typeof snapshot>>([])
+  const saveDraft=()=>{
+    if(!parsed&&!text.trim())return toast.error('先貼上訊息或選商品')
+    keep(old=>[snapshot,...old])
+    reset()
+    toast.success('已暫存，可接著處理下一位顧客')
+  }
+  const restore=(i:number)=>{
+    const d=drafts[i]
+    keep(old=>[...(parsed||text.trim()?[snapshot]:[]),...old.filter((_,j)=>j!==i)])
+    setText(d.text);setName(d.name);setPhone(d.phone);setNote(d.note);setSource(d.source)
+    setStore(d.store);setStoreCandidates(d.storeCandidates);setItems(d.items);setWarnings(d.warnings)
+    setParsed(d.parsed);remember(d.original);showBox(false);window.scrollTo({top:0})
+  }
+
   // 手動挑商品；pickerFor 是要替換的那一項（找不到對應商品的那項），沒有就是新增一項
   const [catalog, setCatalog] = useState<CatalogProduct[]>([])
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -96,7 +116,7 @@ export default function QuickOrderPage() {
   // 往下核對商品時，貼上的原文會捲出畫面：捲出去後在最上面固定一條「訂單原文」，可收合
   const pasteRef = useRef<HTMLDivElement>(null)
   const [pasteVisible, setPasteVisible] = useState(true)
-  const [floatOpen, setFloatOpen] = useState(true)
+  const [floatOpen, setFloatOpen] = useState(false)
   useEffect(() => {
     const el = pasteRef.current
     if (!el) return
@@ -127,6 +147,7 @@ export default function QuickOrderPage() {
   }, [storeQuery, storeSearchOpen])
 
   const reset = useCallback(() => {
+    remember('');showReview(false);setSource('line_dm');setFloatOpen(false)
     setText(''); setName(''); setPhone(''); setNote('')
     setStore(null); setStoreCandidates([]); setItems([])
     setWarnings([]); setParsed(false); setResult(null)
@@ -136,6 +157,8 @@ export default function QuickOrderPage() {
   const doParse = useCallback(async (input?: string) => {
     const body = (input ?? text)
     if (!body.trim()) { toast.error('請先貼上訂單資訊'); return }
+    if(parsing||creating)return
+    if(parsed&&!confirm('重新辨識會替換收件資料與商品、清空備註。要繼續嗎？')) return
     setParsing(true)
     try {
       const res = await fetch('/api/admin/quick-order/parse', {
@@ -147,6 +170,7 @@ export default function QuickOrderPage() {
       if (!d.success) { toast.error(d.error || '解析失敗'); return }
 
       const data = d.data
+      setText(body);remember(body);setNote('');setFloatOpen(false)
       setName(data.customer_name || '')
       setPhone(data.phone || '')
       setStore(data.store || null)
@@ -168,14 +192,14 @@ export default function QuickOrderPage() {
     } finally {
       setParsing(false)
     }
-  }, [text])
+  }, [text,parsing,creating,parsed])
 
   // 一鍵從剪貼簿貼上並解析；瀏覽器不允許讀剪貼簿時，改成請使用者長按輸入框貼上
   const pasteFromClipboard = async () => {
     try {
       const clip = (await navigator.clipboard.readText()).trim()
       if (!clip) { toast.error('剪貼簿是空的，請先到 LINE 複製訂單訊息'); return }
-      setText(clip)
+      if(!parsed)setText(clip)
       doParse(clip)
     } catch {
       textRef.current?.focus()
@@ -191,20 +215,22 @@ export default function QuickOrderPage() {
   const shortStock = items.filter(i => i.selected && i.selected.stock_qty < i.quantity)
   const phoneOk = /^09\d{8}$/.test(phone.trim())
 
-  const canSubmit = parsed && name.trim() && phoneOk
+  const canSubmit = !changed && !parsing && !needsCheck && parsed && name.trim() && phoneOk
     && store && items.length > 0 && unresolved === 0 && !creating
 
   // 底部按鈕上直接寫還差什麼，不用自己找哪裡沒填
-  const missing = !parsed ? '' : !name.trim() ? '請填收件人姓名'
+  const missing = changed ? '請重新辨識' : parsing ? '辨識中' : !parsed ? '' : !name.trim() ? '請填收件人姓名'
     : !phoneOk ? '手機格式不正確' : !store ? '請選取貨門市'
-    : items.length === 0 ? '請加入商品' : unresolved > 0 ? `還有 ${unresolved} 項商品沒選定` : ''
+    : items.length === 0 ? '請加入商品' : unresolved > 0 ? `還有 ${unresolved} 項商品沒選定` : needsCheck ? `請核對 ${needsCheck} 項商品` : ''
 
+  const submitLock=useRef(false)
   const submit = async () => {
-    if (!canSubmit) return
+    if (!review || !canSubmit || submitLock.current) return
     if (shortStock.length > 0) {
       const names = shortStock.map(i => i.selected!.product_name).join('、')
       if (!confirm(`${names} 庫存不足，仍要建立訂單嗎？`)) return
     }
+    submitLock.current=true
     setCreating(true)
     try {
       const res = await fetch('/api/admin/quick-order', {
@@ -225,6 +251,7 @@ export default function QuickOrderPage() {
       })
       const d = await res.json()
       if (!d.success) { toast.error(d.error || '建立失敗'); return }
+      showReview(false)
       setResult({
         order_no: d.data.order_no,
         confirm_text: d.data.confirm_text,
@@ -235,6 +262,7 @@ export default function QuickOrderPage() {
     } catch {
       toast.error('建立失敗，請稍後再試')
     } finally {
+      submitLock.current=false
       setCreating(false)
     }
   }
@@ -283,9 +311,17 @@ export default function QuickOrderPage() {
     setPickerOpen(false)
     setPickerQuery('')
     setPickerFor(null)
-    if (!parsed) setParsed(true)
+    if (!parsed) { remember(text); setParsed(true) }
   }
 
+  const summary=[
+    '您好，請幫忙核對以下訂購資料，確認後才會建單。',
+    name+'　'+phone,
+    '7-11 '+(store?.store_name||'')+' '+(store?.store_code||''),
+    store?.address||'',
+    ...items.map(i=>(i.selected?.product_name||i.raw)+' '+(i.selected?.variant_name||'')+' × '+i.quantity+'　'+money((i.selected?.unit_price||0)*i.quantity)),
+    '商品合計 '+money(total)+'（取貨付款）'
+  ].join('\n')
   const filteredCatalog = searchCatalog(catalog, pickerQuery)
 
   // ── 成功畫面 ────────────────────────────────────────────
@@ -332,10 +368,33 @@ export default function QuickOrderPage() {
   // ── 主畫面 ──────────────────────────────────────────────
   return (
     <div className={`max-w-3xl mx-auto px-4 pt-5 space-y-4 ${parsed ? 'pb-32' : 'pb-8'}`}>
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">⚡ 快速下單</h1>
-        <p className="text-gray-500 text-sm mt-1">複製 LINE 上的訂單訊息 → 貼上 → 確認 → 建立</p>
+      <div className="rounded-3xl bg-emerald-950 p-5 text-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-2xl font-bold">智慧訂單助手</h1>
+          <button className="rounded-xl bg-white/15 px-3 py-2 font-bold" disabled={parsing||creating} onClick={()=>showBox(true)}>草稿匣 · {drafts.length}</button>
+        </div>
+        <p className="mt-2 text-sm text-emerald-100">貼上 LINE 訊息，核對收件人、門市與商品後再建單。</p>
+        <div className="mt-4 flex gap-3">
+          <button className="rounded-xl bg-white px-4 py-2 font-bold text-emerald-900" disabled={parsing||creating} onClick={saveDraft}>暫存並開下一單</button>
+          <button disabled={parsing||creating} onClick={()=>{if(!(text||parsed)||confirm('清空目前這筆未完成的訂單？'))reset()}}>清空重填</button>
+        </div>
+        <p className="mt-2 text-xs text-emerald-100">草稿只暫存於本頁。重新整理或離開後會清除。</p>
       </div>
+      {boxOpen&&<FullSheet title="草稿匣" onClose={()=>showBox(false)} search={<p>取回草稿時，正在編輯的訂單會自動暫存。</p>}>
+        {!drafts.length&&<p className="p-6 text-center text-gray-500">目前沒有草稿</p>}
+        {drafts.map((d,i)=><button key={i} className="block w-full border-b p-4 text-left" onClick={()=>restore(i)}>
+          <b>{d.name||'未辨識'}　{d.phone?'末四碼 '+d.phone.slice(-4):''}</b>
+          <span className="float-right text-green-700">繼續編輯 ›</span>
+          <p className="mt-1 text-sm">{d.store?.store_name||'待選門市'} · {d.items.length} 項商品</p>
+        </button>)}
+      </FullSheet>}
+      {review&&<FullSheet title="核對訂單" onClose={()=>{if(!creating)showReview(false)}} search={<p className="text-center text-green-800">尚未送出，請與顧客確認規格和門市。</p>}>
+        <pre className="whitespace-pre-wrap break-words rounded-xl bg-emerald-50 p-4 font-sans leading-8">{summary}</pre>
+        {note&&<p className="mt-3 break-words">內部備註（不複製）　{note}</p>}
+        {shortStock.length>0&&<p className="my-2 text-red-700">有商品庫存不足，請核對。</p>}
+        <button className="btn-secondary mt-4 w-full" onClick={async()=>{try{await navigator.clipboard.writeText(summary);toast.success('已複製，可貼到 LINE')}catch{toast.error('請長按上方文字複製')}}}>複製給顧客核對</button>
+        <button className="btn-primary mt-3 w-full" disabled={!canSubmit} onClick={submit}>{creating?'建立中…':'已核對，確認建立訂單'}</button>
+      </FullSheet>}
 
       {/* ① 貼上 */}
       <div ref={pasteRef}>
@@ -348,7 +407,7 @@ export default function QuickOrderPage() {
 
         <div className="relative mt-4">
           <textarea
-            ref={textRef}
+            ref={textRef} disabled={parsing||creating}
             className="form-input font-mono text-[15px]"
             rows={4}
             placeholder={`也可以直接貼在這裡，貼上後會自動解析\n例：${SAMPLE}`}
@@ -357,7 +416,7 @@ export default function QuickOrderPage() {
             onPaste={e => {
               // 框是空的時候貼上：直接解析，不用再按一次
               const pasted = e.clipboardData.getData('text')
-              if (!text.trim() && pasted.trim()) {
+              if (!parsed && !text.trim() && pasted.trim()) {
                 e.preventDefault()
                 setText(pasted)
                 doParse(pasted)
@@ -389,7 +448,7 @@ export default function QuickOrderPage() {
             沒有標示時請照 <b>姓名 → 手機 → 門市 → 商品</b> 的順序。
             數量寫 <code className="font-mono">X2</code> 或 <code className="font-mono">2瓶</code>。
           </p>
-          <button onClick={() => setText(SAMPLE)} className="mt-2 font-bold text-green-700 underline">填入範例試試看</button>
+          <button disabled={parsing} onClick={() => setText(SAMPLE)} className="mt-2 font-bold text-green-700 underline">填入範例試試看</button>
         </details>
       </Card>
       </div>
@@ -421,7 +480,17 @@ export default function QuickOrderPage() {
 
       {parsed && (
         <div ref={resultRef} className="scroll-mt-20 space-y-4">
-          {/* ② 收件人與門市 */}
+          <div className="rounded-2xl border border-emerald-100 bg-white p-4">
+            <div className="flex justify-between font-bold"><span>辨識結果</span><span>{items.reduce((n,i)=>n+i.quantity,0)} 件 · {money(total)}</span></div>
+            <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
+              {['姓名','手機','門市','商品'].map((x,i)=>{
+                const ok=[!!name.trim(),phoneOk,!!store,!!items.length&&!unresolved&&!needsCheck][i]
+                return <a key={x} href={i===3?'#qo-items':'#qo-person'} className={'rounded-lg p-2 font-bold '+(ok?'bg-green-50 text-green-800':'bg-amber-50 text-amber-800')}>{ok?'✓ ':'! '}{x} · {ok?'已填':'待核對'}</a>
+              })}
+            </div>
+            {changed&&<button className="mt-3 font-bold text-orange-800" onClick={()=>doParse()}>原文有變動，點此重新辨識</button>}
+          </div>
+          <div id="qo-person" className="scroll-mt-24"/>
           <Card step={2} title="收件人與門市" done={!!(name.trim() && phoneOk && store)}>
             <div className="grid sm:grid-cols-2 gap-4">
               <div>
@@ -477,8 +546,8 @@ export default function QuickOrderPage() {
             </div>
           </Card>
 
-          {/* ③ 商品 */}
-          <Card step={3} title={`商品${items.length ? `（${items.length}）` : ''}`} done={items.length > 0 && unresolved === 0}
+          <div id="qo-items" className="scroll-mt-24"/>
+          <Card step={3} title={`商品${items.length ? `（${items.length}）` : ''}`} done={items.length > 0 && unresolved === 0 && !needsCheck}
             action={<button onClick={() => openPicker(null)} className="rounded-lg bg-green-700 px-3 py-2 text-sm font-bold text-white">＋ 加商品</button>}>
             {items.length === 0 && (
               <button onClick={() => openPicker(null)} className="w-full rounded-xl border-2 border-dashed border-gray-300 py-6 text-gray-500">
@@ -510,7 +579,7 @@ export default function QuickOrderPage() {
                             <p className="text-red-600 text-[13px] font-bold mt-1">⚠️ 庫存只剩 {item.selected.stock_qty}</p>
                           )}
                           {!item.confident && (
-                            <p className="text-amber-800 text-[13px] font-bold mt-1">不太確定是不是這個，請確認</p>
+                            <button className="my-2 rounded-lg bg-amber-200 px-3 py-2 font-bold text-amber-950" onClick={()=>updateItem(item.key,{confident:true})}>確認此商品與規格 ✓</button>
                           )}
                         </div>
                       </div>
@@ -596,9 +665,9 @@ export default function QuickOrderPage() {
               <p className="text-xl font-bold leading-tight text-green-700">{money(total)}</p>
               {needsCheck > 0 && !missing && <p className="text-[12px] font-bold text-amber-700">有 {needsCheck} 項是猜的，請確認</p>}
             </div>
-            <button onClick={submit} disabled={!canSubmit}
+            <button onClick={()=>showReview(true)} disabled={!canSubmit}
               className="btn-primary min-h-[52px] flex-shrink-0 px-5 text-[16px] disabled:bg-gray-300 disabled:text-gray-600">
-              {creating ? '建立中…' : missing || '建立訂單'}
+              {creating ? '建立中…' : missing || '預覽確認單'}
             </button>
           </div>
         </div>

@@ -11,7 +11,7 @@ const SEEN_KEY = 'audit_downloads_seen_at'
 
 const NAV = [
   { href: '/admin/dashboard', label: '📊 儀表板', perms: [] },
-  { href: '/admin/quick-order', label: '⚡ 快速下單', perms: ['orders.create','all'] },
+  { href: '/admin/quick-order', label: '⚡ 智慧訂單助手', perms: ['orders.create','all'] },
   { href: '/admin/orders', label: '📦 訂單管理', perms: ['orders.view','orders.status','orders.status.ship','orders.edit','all'] },
   { href: '/admin/myship', label: '🚚 賣貨便轉單', perms: ['orders.transfer','all'] },
   { href: '/admin/myship/labels', label: '　└ 面單處理', perms: ['orders.transfer','all'] },
