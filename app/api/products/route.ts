@@ -25,9 +25,16 @@ async function fetchShopCategories(productIds: number[]) {
   return out
 }
 
-export async function GET(req: NextRequest) {
+import { norm, score, logSearch } from '@/lib/storeSearch'
+export async function GET(req:NextRequest){return run(req)}
+export async function POST(req:NextRequest){
+ const b=await req.json().catch(()=>null)
+ if(typeof b?.q!=='string'||b.q.length>64||!['typed','hot'].includes(b.source))return NextResponse.json({success:false},{status:400})
+ return run(req,norm(b.q),b.source)
+}
+async function run(req: NextRequest,term='',source='') {
   const { searchParams } = new URL(req.url)
-  const search = searchParams.get('search') || ''
+  const search = term || norm((searchParams.get('search')||'').slice(0,64))
   const category = searchParams.get('category') || ''
   // 商品分類（逛街用）。與 category（健康訴求）是兩個不同的軸，
   // 兩個都給的話取交集，讓「心血管 ∩ 養身茶飲」這種查詢也成立。
@@ -74,24 +81,24 @@ export async function GET(req: NextRequest) {
       product_category_relations(health_categories(id, name, slug))
     ` as any, { count: 'exact' })
     .eq('is_published', true)
-    .limit(limit)
-
-  if (search) {
-    // 拆分中文組與英文數字組，逐一 AND 比對，支援「維C」→「維生素C」模糊搜尋
-    const tokens = search.trim().match(/[一-鿿]+|[a-zA-Z0-9]+/g) || [search.trim()]
-    for (const token of tokens) {
-      productQuery = productQuery.ilike('product_name', `%${token}%`)
-    }
-  }
+    .limit(search ? 1000 : limit)
   if (productIdFilter !== null) productQuery = productQuery.in('id', productIdFilter)
 
-  const [{ data, error, count }, salesMap] = await Promise.all([
+  const [{ data: catalog, error, count }, salesMap, aliases] = await Promise.all([
     productQuery,
-    buildSalesMap(),  // already excludes cancelled orders
+    buildSalesMap(),
+    search ? supabaseAdmin.from('shop_search_terms').select('products').eq('term',search).maybeSingle() : null,  // already excludes cancelled orders
   ])
 
   if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 })
 
+  if (aliases?.error || (search && (count||0)>(catalog?.length||0))) return NextResponse.json({success:false},{status:503})
+  const ranks = new Map<number,number>()
+  const data=search?(catalog||[]).filter((p:any)=>{
+    const rank=score(p,search,aliases?.data?.products||[])
+    ranks.set(p.id,rank)
+    return rank>0
+  }):catalog
   // 商品分類是另外查再貼回去，不寫進上面的 select。
   // 寫進 select 的話，遷移還沒跑（資料表不存在）整個查詢會直接失敗，
   // 等於全站商品列表掛掉 —— 為了一塊顯示用的標籤不值得冒這個險。
@@ -105,11 +112,13 @@ export async function GET(req: NextRequest) {
   }))
 
   const sorted = withSales.sort(
-    (a: any, b: any) => (b.sales_count || 0) - (a.sales_count || 0)
+    (a: any, b: any) => (ranks.get(b.id)||0)-(ranks.get(a.id)||0) || (b.sales_count || 0) - (a.sales_count || 0)
   )
 
-  return NextResponse.json(
-    { success: true, data: sorted, total: count || 0 },
+  const res=NextResponse.json(
+    { success: true, data: search ? sorted.slice(0,limit) : sorted, total: search ? sorted.length : count || 0 },
     { headers: { 'Cache-Control': 'no-store, must-revalidate' } }
   )
+  if(term && source)await logSearch(req,res,term,source,sorted.length)
+  return res
 }

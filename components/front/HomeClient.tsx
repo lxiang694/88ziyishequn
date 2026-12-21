@@ -64,25 +64,51 @@ export default function HomeClient({ initialProducts, initialTotal, categories, 
     productsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
-  const fetchProducts = useCallback(async (p: number, s: string, cat: string, append = false) => {
+  const [tags,setTags]=useState(HOT_TAGS)
+  const [failed,setFailed]=useState(false)
+  const requestId=useRef(0)
+  const delay=useRef<ReturnType<typeof setTimeout>|null>(null)
+  const composing=useRef(false)
+  useEffect(()=>{
+    fetch('/api/shop-discovery',{method:'POST'}).then(r=>r.json()).then(d=>{
+      if(d.hot?.length)setTags(d.hot)
+    }).catch(()=>{})
+    return ()=>{if(delay.current)clearTimeout(delay.current)}
+  },[])
+  const fetchProducts = useCallback(async (p: number, s: string, cat: string, append = false, source="typed") => {
+    if(delay.current)clearTimeout(delay.current)
+    const id=++requestId.current
+    setFailed(false)
+    try {
     setLoading(true)
     const params = new URLSearchParams({ page: String(p), limit: '200' })
-    if (s) params.set('search', s)
+    if(s)params.set('limit','1000')
     if (cat) params.set('category', cat)
-    const res = await fetch('/api/products?' + params)
+    const res = await fetch('/api/products?' + params,s?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:s,source})}:undefined)
     const data = await res.json()
+    if(id!==requestId.current)return
+    if(!data.success)throw Error()
     if (data.success) {
       setProducts(prev => append ? [...prev, ...data.data] : data.data)
       setTotal(data.total)
     }
-    setLoading(false)
+    } catch {
+      if(id===requestId.current)setFailed(true)
+    } finally { if(id===requestId.current)setLoading(false) }
   }, [])
 
-  const handleSearch = (val: string) => {
+  const handleSearch = (val: string,source='typed',now=false) => {
+    if(delay.current)clearTimeout(delay.current)
+    requestId.current++
+    setFailed(false)
+    setLoading(true)
     setSearch(val)
     setSelectedCat('')  // 搜索時自動清除分類，確保全品項搜尋
     setPage(1)
-    fetchProducts(1, val, '')
+    if(composing.current)return
+    const run=()=>fetchProducts(1,val.trim(),'',false,source)
+    if(now||!val.trim()||source==='hot')run()
+    else delay.current=setTimeout(run,650)
   }
 
   const handleCat = (slug: string) => {
@@ -213,7 +239,10 @@ export default function HomeClient({ initialProducts, initialTotal, categories, 
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
             <input
-              type="search"
+              type="search" maxLength={64} aria-label="搜尋商品"
+              onCompositionStart={()=>{composing.current=true;if(delay.current)clearTimeout(delay.current)}}
+              onCompositionEnd={e=>{composing.current=false;handleSearch(e.currentTarget.value)}}
+              onKeyDown={e=>{if(e.key==='Enter'&&!composing.current){e.preventDefault();handleSearch(e.currentTarget.value,'typed',true);e.currentTarget.blur()}}}
               value={search}
               onChange={e => handleSearch(e.target.value)}
               placeholder="搜尋商品：維生素C、魚油、葉黃素..."
@@ -224,12 +253,13 @@ export default function HomeClient({ initialProducts, initialTotal, categories, 
                 className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-600 hover:text-gray-800 text-2xl leading-none">×</button>
             )}
           </div>
+          {search.trim()&&!loading&&!failed&&products.length>0&&<div className="flex gap-2 overflow-x-auto pt-2" aria-label="商品建議">{products.slice(0,4).map(p=><Link key={p.id} href={'/products/'+p.slug} className="shrink-0 truncate max-w-[75%] text-green-800 underline">{p.product_name}</Link>)}</div>}
           {/* 熱門搜尋詞：右側漸層提示還有更多可左右滑動 */}
           <div className="relative">
             <div className="flex items-center gap-2 mt-2 pb-3 overflow-x-auto no-scrollbar">
-              <span className="t-meta flex-shrink-0 font-semibold">熱門</span>
-              {HOT_TAGS.map(t => (
-                <button key={t} onClick={() => handleSearch(t)}
+              <span className="t-meta flex-shrink-0 font-semibold">{tags===HOT_TAGS?'推薦':'熱門'}</span>
+              {tags.map(t => (
+                <button key={t} onClick={() => handleSearch(t,'hot')}
                   className={`chip ${search === t ? 'bg-green-700 text-white font-bold' : 'bg-white text-gray-700 border border-gray-300 hover:text-green-700 hover:border-green-400'}`}>
                   {t}
                 </button>
@@ -398,10 +428,10 @@ export default function HomeClient({ initialProducts, initialTotal, categories, 
             </span>
           </div>
 
-          {!loading && mainProducts.length === 0 ? (
+          {failed ? <button type="button" onClick={()=>fetchProducts(1,search,selectedCat)}>載入失敗，點此重試</button> : loading && search ? <p role="status">正在找商品…</p> : !loading && mainProducts.length === 0 ? (
             <div className="text-center py-16">
               <div className="text-5xl mb-4">🔍</div>
-              <p className="text-lg text-gray-500 mb-4">{isDefaultView ? '目前沒有商品' : '找不到相關商品'}</p>
+              <p className="text-lg text-gray-500 mb-4">{isDefaultView ? '目前沒有商品' : '找不到相關商品，試試簡短的品名，或點右下角聯絡客服'}</p>
               {!isDefaultView && <button onClick={() => { setSearch(''); setSelectedCat(''); fetchProducts(1, '', '') }} className="btn-secondary py-2 px-6 text-base">清除篩選</button>}
             </div>
           ) : (

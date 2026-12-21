@@ -35,6 +35,7 @@ const NAV = [
   { href: '/admin/home-banner', label: '🖼️ 首頁橫幅', perms: ['all', 'site_popup.manage'] },
   { href: '/admin/members', label: '👤 會員管理', perms: ['all'] },
   { href: '/admin/traffic', label: '📡 流量監控', perms: ['all'] },
+  { href: '/admin/search-insights', label: '🔎 搜尋分析', perms: ['all'] },
   { href: '/admin/audit', label: '🛡️ 稽核日誌', perms: ['all'] },
   { href: '/admin/users', label: '👥 帳號管理', perms: ['all'] },
 ]
