@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>健康優選｜智慧訂單助手</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap bar">
+<div class="brand"><span class="logo"><i></i></span>健康優選</div>
+<nav><button id="mainTab" class="active" onclick="window.scrollTo({top:0,behavior:'smooth'})"><i data-i="WandSparkles"></i>智慧開單</button><button onclick="drafts()"><i data-i="Inbox"></i>草稿匣<span id="badge"></span></button></nav>
+<div class="end"><button class="quiet" onclick="help()" aria-label="操作說明"><i data-i="CircleHelp"></i><span>操作說明</span></button></div>
+</div></header>
+<main class="wrap">
+<div class="titlebar"><div class="flex"><h1>智慧訂單助手</h1></div>
+<div class="flex tools"><select id="channel" aria-label="訂單來源"><option value="line_dm">Line 私訊</option><option value="line_group">Line 社群</option><option value="facebook">Facebook</option><option value="instagram">Instagram</option><option value="threads">Threads</option><option value="fb_ad">Facebook 廣告</option><option value="phone">電話</option><option value="web">客戶自行於網站下單</option><option value="other">其他</option></select><button class="outline" onclick="newOrder()"><i data-i="Plus"></i>新訂單</button></div></div>
+<div class="grid">
+<section class="box message">
+<div class="heading"><h2><span class="line">LINE</span>顧客訊息</h2><button class="link" onclick="paste()"><i data-i="ClipboardPaste"></i>貼上訊息</button></div>
+<textarea id="msg" aria-label="LINE 顧客訊息" placeholder="貼上 LINE 訊息，例如：姓名、手機、7-11 門市、魚油兩瓶。" rows="3" maxlength="1500"></textarea><div id="warnings" role="alert"></div>
+<div class="actions"><div id="status" role="status"></div><button class="parse" id="parse" onclick="parseMessage()"><i data-i="Sparkles"></i>重新解析</button></div>
+</section>
+<section class="box goods">
+<div class="heading"><h2><i data-i="Package"></i>商品明細<span id="count"></span></h2><button class="link" onclick="choose()"><i data-i="Plus"></i>新增商品</button></div>
+<div id="lines"></div>
+<div id="memoBar"></div>
+</section>
+<section class="box recipient">
+<div class="heading"><h2><i data-i="UserRound"></i>收件與取貨</h2><button class="link" onclick="contact()"><i data-i="Pencil"></i>編輯</button></div>
+<div id="who"></div>
+</section>
+<section class="box totals">
+<div class="heading"><h2><i data-i="ReceiptText"></i>訂單摘要</h2></div>
+<div id="bill"></div>
+<div class="cta"><div id="mobilePrice"></div><button class="primary" onclick="review()"><i data-i="Eye"></i>預覽確認單</button><button class="outline" onclick="saveDraft()" aria-label="儲存草稿"><i data-i="Save"></i><span>儲存草稿</span></button></div>
+</section>
+</div>
+<footer>確認建立後才會送出訂單。草稿僅保留至本頁重新整理前。</footer>
+</main>
+<dialog id="modal" aria-labelledby="dialogTitle"></dialog><div id="toast" role="status" hidden></div>
+<script src="app.js"></script></body></html>
