@@ -122,7 +122,12 @@ function submitOrder(){
  return share()
 }
 function useManual(){state.source=$('msg').value.trim();render();submitOrder()}
-let reply=''
+let reply='',createdOrderUrl=''
+function orderDetailUrl(result){
+ const id=result?.order_id
+ return id?'/admin/orders/'+encodeURIComponent(String(id)):'/admin/orders?search='+encodeURIComponent(String(result?.order_no||''))
+}
+function viewOrder(){if(createdOrderUrl)(window.top||window).location.assign(createdOrderUrl)}
 async function copyReply(){try{await navigator.clipboard.writeText(reply);$('copied').textContent='已複製確認文字，未傳送訊息。'}catch{let range=document.createRange();range.selectNodeContents($('slip'));const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);$('copied').textContent='已選取文字，請長按複製。'}}
 const catalog=[],root='/api/admin/quick-order'
 const norm=s=>s.normalize('NFKC').toLowerCase().replace(/[\s-]/g,'').replaceAll('胺','氨').replaceAll('維他命','維生素')
@@ -257,8 +262,9 @@ async function share(){
  try{
  const result=await api(root,{customer_name:state.name.trim(),phone:state.phone,store_id:state.store,note:state.memo,source:state.channel||'line_dm',items:state.items.map(r=>({product_id:catalog[r.id].key,variant_id:catalog[r.id].v[r.v][3],quantity:r.n}))})
  reply=result.confirm_text||result.order_no
+ createdOrderUrl=orderDetailUrl(result)
  saved=saved.filter(d=>d.id!==state.id);state=blank();dirty=false;$('msg').value='';render()
- openBox('訂單已建立 · '+esc(result.order_no),'<div id="slip" class="receipt-text">'+esc(reply)+'</div><p id="copied"></p>'+(result.source_recorded===false?'來源未記錄':''),btn('下一筆','closeDialog();newOrder()','outline')+btn('複製 LINE 確認單','copyReply()'))
+ openBox('訂單已建立 · '+esc(result.order_no),'<div id="slip" class="receipt-text">'+esc(reply)+'</div><p id="copied"></p>'+(result.source_recorded===false?'來源未記錄':''),btn('查看訂單','viewOrder()','outline')+btn('複製 LINE 確認單','copyReply()'))
  }catch(e){openBox('請核對訂單',esc(e.message)+'<p>若連線中斷，請先查訂單列表，避免重複建立。</p>',btn('返回','closeDialog()'))}
  finally{busy=false;$('createOrder').disabled=false}
 }

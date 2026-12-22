@@ -6,9 +6,10 @@ import vm from 'node:vm'
 test('原頁直接修改姓名、完整電話和門市，直接建立訂單且避免重複送出', async () => {
   const nodes: Record<string, any> = {}
   const orders: any[] = []
+  const navigations: string[] = []
   const store = { id: 15, store_name: '石錠', store_code: '211594', address: '新北市石碇區碇坪路' }
   const ctx = {
-    assert, orders, store,
+    assert, orders, store, navigations,
     document: {
       querySelectorAll: () => [],
       getElementById: (id: string) => nodes[id] ??= {
@@ -17,13 +18,13 @@ test('原頁直接修改姓名、完整電話和門市，直接建立訂單且�
         querySelector() { return {} }, focus() {}, scrollIntoView() {}
       }
     },
-    window: { scrollTo() {} }, setTimeout, clearTimeout, structuredClone,
+    window: { scrollTo() {}, top: { location: { assign(url: string) { navigations.push(url) } } } }, setTimeout, clearTimeout, structuredClone,
     fetch: async (url: string, opts: any) => {
       let data: any
       if (url.endsWith('/catalog')) data = [{ id: 7, product_name: '測試商品', product_variants: [{ id: 5, variant_name: 'S', sale_price: 1350, stock_qty: 3 }] }]
       else if (url.endsWith('/parse')) data = { customer_name: '測試員', phone: '0900000000', store_query: '石碇', store, items: [{ quantity: 1, raw: '測試商品', selected: { product_id: 7, variant_id: 5 }, confident: true }] }
       else if (url.startsWith('/api/stores?')) data = [store]
-      else { orders.push(JSON.parse(opts.body)); data = { order_no: 'TEST', confirm_text: '測試成功' } }
+      else { orders.push(JSON.parse(opts.body)); data = { order_no: 'TEST', order_id: 4321, confirm_text: '測試成功' } }
       return { ok: true, json: () => ({ success: true, data }) }
     }
   }
@@ -56,6 +57,9 @@ test('原頁直接修改姓名、完整電話和門市，直接建立訂單且�
       assert.equal(orders[0].phone,'0900111111')
       assert.equal(orders[0].store_id,15)
       assert.equal($('receiver').value,'');assert.equal($('tel').value,'')
+      assert.match(modal.innerHTML,/查看訂單/);assert.doesNotMatch(modal.innerHTML,/下一筆/)
+      viewOrder();assert.equal(navigations[0],'/admin/orders/4321')
+      assert.equal(orderDetailUrl({order_no:'TEST 123'}),'/admin/orders?search=TEST%20123')
     })()
   `, ctx)
 })
