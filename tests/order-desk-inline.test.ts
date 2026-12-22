@@ -1,0 +1,60 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import vm from 'node:vm'
+
+test('原頁直接修改姓名、完整電話和門市，預覽後才可建立訂單', async () => {
+  const nodes: Record<string, any> = {}
+  const orders: any[] = []
+  const store = { id: 15, store_name: '石錠', store_code: '211594', address: '新北市石碇區碇坪路' }
+  const ctx = {
+    assert, orders, store,
+    document: {
+      querySelectorAll: () => [],
+      getElementById: (id: string) => nodes[id] ??= {
+        dataset: {}, classList: { toggle() {} }, value: '', open: false,
+        showModal() { this.open = true }, close() { this.open = false },
+        querySelector() { return {} }, focus() {}, scrollIntoView() {}
+      }
+    },
+    window: { scrollTo() {} }, setTimeout, clearTimeout, structuredClone,
+    fetch: async (url: string, opts: any) => {
+      let data: any
+      if (url.endsWith('/catalog')) data = [{ id: 7, product_name: '測試商品', product_variants: [{ id: 5, variant_name: 'S', sale_price: 1350, stock_qty: 3 }] }]
+      else if (url.endsWith('/parse')) data = { customer_name: '測試員', phone: '0900000000', store_query: '石碇', store, items: [{ quantity: 1, raw: '測試商品', selected: { product_id: 7, variant_id: 5 }, confident: true }] }
+      else if (url.startsWith('/api/stores?')) data = [store]
+      else { orders.push(JSON.parse(opts.body)); data = { order_no: 'TEST', confirm_text: '測試成功' } }
+      return { ok: true, json: () => ({ success: true, data }) }
+    }
+  }
+  await vm.runInNewContext(readFileSync(new URL('../public/order-desk/app.js', import.meta.url), 'utf8') + `
+    ;(async()=>{
+      await ready
+      $('msg').value='測試員 0900000000 石碇門市 測試商品';await parseMessage()
+      assert.equal($('receiver').value,'測試員')
+      assert.equal($('tel').value,'0900000000')
+      assert.equal(state.store,15)
+      assert.match($('storeSelected').innerHTML,/石錠.*211594/)
+      $('receiver').oninput({target:{value:'修改測試'}})
+      $('tel').oninput({target:{value:'0900-111-111'}})
+      $('searchStore').value='石碇'
+      $('searchStore').oninput({target:$('searchStore')})
+      assert.equal(state.store,'') // 改門市立刻取消原本的選定
+      review();assert.match($('err').textContent,/請選擇/);assert.equal(orders.length,0)
+      await new Promise(r=>setTimeout(r,300))
+      assert.match($('stores').innerHTML,/石錠/)
+      pickStore(0)
+      assert.equal(state.store,15)
+      saveDraft();newOrder();drafts();loadDraft(saved[0].id)
+      assert.equal($('receiver').value,'修改測試')
+      assert.equal($('tel').value,'0900111111')
+      review();assert.match(modal.innerHTML,/0900111111/);assert.equal(orders.length,0)
+      await Promise.all([share(),share()])
+      assert.equal(orders.length,1)
+      assert.equal(orders[0].customer_name,'修改測試')
+      assert.equal(orders[0].phone,'0900111111')
+      assert.equal(orders[0].store_id,15)
+      assert.equal($('receiver').value,'');assert.equal($('tel').value,'')
+    })()
+  `, ctx)
+})

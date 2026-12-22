@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>健康優選｜智慧訂單助手</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <header><div class="wrap bar">
@@ -13,20 +13,31 @@
 <main class="wrap">
 <div class="titlebar"><div class="flex"><h1>智慧訂單助手</h1></div>
 <div class="flex tools"><select id="channel" aria-label="訂單來源"><option value="line_dm">Line 私訊</option><option value="line_group">Line 社群</option><option value="facebook">Facebook</option><option value="instagram">Instagram</option><option value="threads">Threads</option><option value="fb_ad">Facebook 廣告</option><option value="phone">電話</option><option value="web">客戶自行於網站下單</option><option value="other">其他</option></select><button class="outline" onclick="newOrder()"><i data-i="Plus"></i>新訂單</button></div></div>
-<div class="grid">
 <section class="box message">
 <div class="heading"><h2><span class="line">LINE</span>顧客訊息</h2><button class="link" onclick="paste()"><i data-i="ClipboardPaste"></i>貼上訊息</button></div>
-<textarea id="msg" aria-label="LINE 顧客訊息" placeholder="貼上 LINE 訊息，例如：姓名、手機、7-11 門市、魚油兩瓶。" rows="3" maxlength="1500"></textarea><div id="warnings" role="alert"></div>
+<textarea id="msg" aria-label="LINE 顧客訊息" placeholder="貼上 LINE 訊息，例如：姓名、手機、7-11 門市、魚油兩瓶。" rows="3" maxlength="1500"></textarea>
 <div class="actions"><div id="status" role="status"></div><button class="parse" id="parse" onclick="parseMessage()"><i data-i="Sparkles"></i>重新解析</button></div>
 </section>
+<div class="grid">
 <section class="box goods">
 <div class="heading"><h2><i data-i="Package"></i>商品明細<span id="count"></span></h2><button class="link" onclick="choose()"><i data-i="Plus"></i>新增商品</button></div>
+<div id="warnings" role="status"></div>
 <div id="lines"></div>
 <div id="memoBar"></div>
 </section>
 <section class="box recipient">
-<div class="heading"><h2><i data-i="UserRound"></i>收件與取貨</h2><button class="link" onclick="contact()"><i data-i="Pencil"></i>編輯</button></div>
-<div id="who"></div>
+<div class="heading"><h2><i data-i="UserRound"></i>收件與取貨</h2></div>
+<div id="who" class="inline-contact">
+<div class="contact-fields">
+<label for="receiver">收件人<input id="receiver" type="text" placeholder="輸入姓名" autocomplete="off" maxlength="40"></label>
+<label for="tel">手機號碼<input id="tel" type="tel" inputmode="tel" placeholder="09xxxxxxxx" autocomplete="off" maxlength="20"></label>
+</div>
+<label for="searchStore" class="store-label">7-ELEVEN 取貨門市</label>
+<div class="store-field"><input type="search" id="searchStore" placeholder="輸入門市名稱、店號或地址" autocomplete="off" maxlength="50"><button class="link" id="clearStore" type="button" aria-label="清除門市">清除</button></div>
+<div id="storeSelected" role="status"></div>
+<div id="stores" role="region" aria-label="門市搜尋結果"></div>
+<div id="err" role="status"></div>
+</div>
 </section>
 <section class="box totals">
 <div class="heading"><h2><i data-i="ReceiptText"></i>訂單摘要</h2></div>
@@ -37,4 +48,5 @@
 <footer>確認建立後才會送出訂單。草稿僅保留至本頁重新整理前。</footer>
 </main>
 <dialog id="modal" aria-labelledby="dialogTitle"></dialog><div id="toast" role="status" hidden></div>
-<script src="app.js"></script></body></html>
+<script src="app.js?v=2"></script></body></html>
+

@@ -36,3 +36,29 @@ export function validateStore(body: any): { ok: true; value: StoreInput } | { ok
 export function safeSearchTerm(v: unknown): string {
   return clean(v).replace(/[,()*%\\:"]/g, '').slice(0, 40)
 }
+
+
+// 顧客常把石錠門市寫成地名「石碇」。此對應已核對門市資料與店號。
+const STORE_ALIASES: Record<string, { name: string; code: string }> = {
+  '石碇': { name: '石錠', code: '211594' },
+}
+
+export function storeAlias(name: string) {
+  return Object.prototype.hasOwnProperty.call(STORE_ALIASES, name) ? STORE_ALIASES[name] : undefined
+}
+
+/** 共用門市搜尋條件，允許完整店名、店號、地址與已核對的別名。 */
+export function storeLookupFilter(input: string, includeAddress = true): string {
+  const term = safeSearchTerm(input.normalize('NFKC'))
+    .replace(/_/g, '')
+    .replace(/^(?:7-?11|7-eleven|統一超商|小七)\s*/i, '')
+    .replace(/(?:門市|門店)$/, '')
+    .trim()
+  if (!term) return ''
+  const filters = [`store_name.ilike.%${term}%`]
+  if (/^\d{6}$/.test(term)) filters.push(`store_code.eq.${term}`)
+  if (includeAddress) filters.push(`address.ilike.%${term}%`)
+  const alias = storeAlias(term)
+  if (alias) filters.push(`store_code.eq.${alias.code}`)
+  return filters.join(',')
+}

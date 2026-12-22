@@ -12,6 +12,7 @@
  */
 
 import { toHalfWidth } from './parse'
+import { storeAlias } from '../stores'
 
 /** 比對前的正規化：轉半形、小寫、去掉空白與常見標點 */
 export function normalizeForMatch(input: string): string {
@@ -169,7 +170,7 @@ export interface StoreCandidate extends StoreRow { score: number }
  */
 export function stripStoreNoise(input: string): string {
   return normalizeForMatch(input)
-    .replace(/^(7-?11|711|統一超商|超商|小七)/, '')
+    .replace(/^(7-?11|7eleven|711|統一超商|超商|小七)/, '')
     .replace(/(門市|門店|店)$/, '')
 }
 
@@ -179,11 +180,13 @@ export function matchStores(
   const q = stripStoreNoise(query)
   if (!q) return []
 
+  const alias = storeAlias(q)
   const scored = stores.map(s => {
     const name = stripStoreNoise(s.store_name)
     let score: number
     if (name === q) score = 1
     else if (s.store_code && normalizeForMatch(s.store_code) === q) score = 1
+    else if (alias && s.store_code === alias.code && name === alias.name) score = 0.95
     else if (name.startsWith(q)) score = 0.9
     else if (name.includes(q)) score = 0.8
     else score = similarity(q, name)
@@ -252,3 +255,4 @@ export function matchStoresByAddress(address: string, stores: readonly StoreRow[
     address,
   ).filter(s => s.score >= 0.8 || !number).slice(0, limit)
 }
+

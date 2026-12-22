@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase'
 import { requirePermission } from '@/lib/adminMiddleware'
 import { sanitizeOrderSearch } from '@/lib/adminOrderSearch'
+import { storeLookupFilter } from '@/lib/stores'
 import { norm } from '@/lib/storeSearch'
 import { parseQuickOrder, joinPhoneDigits, toHalfWidth } from '@/lib/quickOrder/parse'
 import {
@@ -99,13 +100,15 @@ export async function POST(req: NextRequest) {
     // 輸入會被組進 PostgREST 的 or()，而且 % 與 _ 是 LIKE 萬用字元；
     // 這支整理函式與訂單搜尋共用，不另外複製一份同樣的防護邏輯。
     const keyword = sanitizeOrderSearch(stripStoreNoise(parsed.store_query))
-    if (keyword) {
-      const { data: stores } = await supabaseAdmin
+    const filter = storeLookupFilter(keyword, false)
+    if (filter) {
+      const { data: stores, error: storeError } = await supabaseAdmin
         .from('stores_711')
         .select('id, store_code, store_name, county, district, address')
         .eq('is_active', true)
-        .or(`store_name.ilike.%${keyword}%,store_code.eq.${/^\d+$/.test(keyword) ? keyword : '-1'}`)
+        .or(filter)
         .limit(60)
+      if (storeError) return NextResponse.json({ success: false, error: '門市查詢暫時失敗，請重新解析' }, { status: 503 })
       storeCandidates = matchStores(parsed.store_query, (stores || []) as StoreRow[], 8)
       // 訊息有附門市地址時，同名門市裡地址對得上的排前面
       if (parsed.store_address) storeCandidates = rankStoresByAddress(storeCandidates, parsed.store_address)
@@ -121,6 +124,18 @@ export async function POST(req: NextRequest) {
         .ilike('address', `%${road}%`)
         .limit(60)
       storeCandidates = matchStoresByAddress(parsed.store_address, (stores || []) as StoreRow[], 8)
+    }
+  }
+
+  // 若名稱查不到，將地址符合的門市提供為候選，保留人工選取。
+  if (parsed.store_query && !storeCandidates.length) {
+    const alternativeFilter = storeLookupFilter(sanitizeOrderSearch(stripStoreNoise(parsed.store_query)))
+    if (alternativeFilter) {
+      const { data: alternatives, error: alternativeError } = await supabaseAdmin
+        .from('stores_711').select('id, store_code, store_name, county, district, address')
+        .eq('is_active', true).or(alternativeFilter).limit(20)
+      if (alternativeError) return NextResponse.json({ success: false, error: '門市查詢暫時失敗，請重新解析' }, { status: 503 })
+      storeCandidates = (alternatives || []).map(s => ({ ...s, score: 0.5 })).slice(0, 8)
     }
   }
 
@@ -148,3 +163,4 @@ export async function POST(req: NextRequest) {
     },
   })
 }
+

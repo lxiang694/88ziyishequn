@@ -70,3 +70,36 @@ dialog{border:0;padding:0;border-radius:20px;box-shadow:0 18px 80px #09281e26;co
 #stores{max-height:27vh;overflow:auto}
 .desc,.place div,#slip{overflow-wrap:anywhere}
 @media(max-width:620px){.titlebar{flex-wrap:wrap;gap:8px}#channel{max-width:90px;font-size:13px}}
+
+
+/* 原訊息固定在操作區頂端，以內部捲動保留長訊息。 */
+.message{position:sticky;top:0;z-index:4;margin-bottom:16px;box-shadow:0 5px 18px #193f3214;padding:10px 18px 12px}
+.message .heading{min-height:32px}
+.message #msg{field-sizing:fixed;height:96px;min-height:85px;max-height:130px;resize:vertical;margin:6px 0;line-height:1.45;padding:9px 11px;overflow:auto}
+.message .actions{min-height:36px}
+.message .parse{min-height:34px;padding:5px 10px}
+#status{min-width:0;line-height:1.3}
+.grid{grid-template-rows:auto 1fr}
+.goods{grid-column:1;grid-row:1 / 3}
+.recipient{grid-column:2;grid-row:1}
+.totals{grid-column:2;grid-row:2}
+#warnings:not(:empty){margin-top:8px;padding:8px 10px;border-radius:8px;background:#fff6e9;line-height:1.5}
+.recipient #who.inline-contact{display:block;margin-top:8px}
+.contact-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:10px;margin-bottom:12px}
+.inline-contact label{font-size:.86rem;font-weight:650;color:var(--gray);display:block}
+.inline-contact input{padding:9px 11px;font-size:16px;margin-top:4px;color:var(--ink);min-height:42px}
+.store-field{display:flex;gap:6px;align-items:center}
+.store-field input{flex:1;min-width:0}
+.store-field button[hidden]{display:none}
+.chosen-store{margin-top:8px;display:flex;gap:9px;align-items:flex-start;background:#e8f6f0;border-radius:9px;padding:10px;color:var(--green)}
+.chosen-store div{min-width:0}
+.chosen-store small,.store-hint{display:block;font-size:.84rem;line-height:1.5;color:var(--gray);overflow-wrap:anywhere}
+#stores{max-height:230px;overflow:auto}
+#stores .picker{white-space:normal;text-align:left;min-height:46px;justify-content:space-between;padding:9px 7px;width:100%;border-bottom:1px solid var(--line)}
+#stores .picker span{min-width:0}
+#stores .picker small{white-space:normal;display:block}
+.store-hint{padding:8px 0 2px}
+#err:not(:empty){padding-top:6px}
+html{scroll-padding-top:200px;scroll-padding-bottom:84px}
+@media(max-width:850px){.grid{grid-template-rows:auto}.goods,.recipient,.totals{grid-column:auto;grid-row:auto}.message{padding:8px 12px;margin-bottom:12px}.message #msg{height:88px;min-height:82px;max-height:116px}.message .heading{min-height:30px}.message .actions{min-height:34px}}
+@media(max-height:390px){.message{position:relative;z-index:auto}html{scroll-padding-top:10px}}

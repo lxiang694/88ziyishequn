@@ -22,7 +22,8 @@ export default function QuickOrderPage() {
   }, [])
   return (
     <div className="-m-4 md:-m-6">
-      <iframe ref={frame} className="block w-full border-0 h-[calc(100dvh-56px)]" title="智慧訂單助手" src="/order-desk/index.html" />
+      <iframe ref={frame} className="block w-full border-0 h-[calc(100dvh-56px)]" title="智慧訂單助手" src="/order-desk/index.html?v=2" />
     </div>
   )
 }
+

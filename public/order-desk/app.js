@@ -8,7 +8,6 @@ const unit=r=>r.id<0?0:catalog[r.id].v[r.v][1], max=r=>r.id<0?99:catalog[r.id].v
 const qty=()=>state.items.reduce((a,r)=>a+r.n,0),unresolved=()=>state.items.some(r=>r.id<0||r.n>max(r))
 const named=r=>r.id<0?r.title:catalog[r.id].name
 const spec=r=>r.id<0?'請確認商品':catalog[r.id].v[r.v][0]
-const shortPhone=()=>state.phone.replace(/\D/g,'').replace(/^(\d{4})\d{3}(\d{3})$/,'$1-•••-$2')
 function photo(id){
  if(id<0)return '<div class="photo pending">'+icon('CircleAlert')+'</div>'
  if(!catalog[id].img)return '<div class="photo">'+icon('Package')+'</div>'
@@ -47,13 +46,13 @@ async function paste(){
 }
 function render(){
  updateStatus()
- $('channel').value=state.channel||'line_dm';$('warnings').textContent=(state.warnings||[]).join(' · ')
+ $('channel').value=state.channel||'line_dm';renderWarnings()
  $('count').textContent=state.items.length
  $('lines').innerHTML=state.items.length?'<div class="tableHead"><span>商品／規格</span><span>數量</span><span>小計</span></div>'+state.items.map((r,i)=>{
  const n=esc(named(r));return '<div class="item"><div class="product">'+photo(r.id)+'<div class="desc"><b>'+n+'</b>'+(r.check?'<small class="pending">請核對原文「'+esc(r.title)+'」</small>':'')+'<button class="spec '+(r.id<0?'pending':'')+'" onclick="editItem('+i+')" aria-label="選擇 '+n+' 規格">'+esc(spec(r))+(r.id<0?'':' · '+money(unit(r)))+icon('ChevronDown')+'</button>'+(r.n>max(r)?'<small class="pending">僅剩 '+max(r)+' 組</small>':'')+'</div></div><div class="quantity"><button aria-label="減少'+n+'" onclick="inc('+i+',-1)" '+(r.n<=1?'disabled':'')+'>'+icon('Minus')+'</button><b>'+r.n+'</b><button aria-label="增加'+n+'" onclick="inc('+i+',1)" '+(r.n>=max(r)?'disabled':'')+'>'+icon('Plus')+'</button></div><div class="amount">'+(r.id<0?'待確認':money(unit(r)*r.n))+'</div><button class="remove" aria-label="刪除'+n+'" onclick="removeItem('+i+')">'+icon('Trash2')+'</button></div>'
  }).join(''):'<div class="empty"><span class="emptyIcon">'+icon('ShoppingBag')+'</span>解析訊息，或手動新增商品</div>'
  $('memoBar').innerHTML=btn(esc(state.memo||'新增訂單備註'),'note()','','NotebookPen')
- $('who').innerHTML='<div class="person"><span class="avatar">'+(esc(state.name.slice(0,1))||icon('UserRound'))+'</span><div><b>'+esc(state.name||'待填寫收件人')+'</b>'+(state.repeat?'<span class="tag">回購客</span>':'')+'<p>'+esc(shortPhone()||'尚未填寫手機號碼')+'</p></div></div><div class="place"><span class="shop">'+icon('Store')+'</span><div><b>'+(state.shop?'7-ELEVEN '+esc(state.shop):'尚未選擇門市')+'</b>'+(state.last?'<span class="last">上次取貨</span>':'')+'<p>'+esc(state.addr||'請編輯取貨資訊')+'</p></div></div>'
+ renderContact()
  $('bill').innerHTML='<div class="billLine"><span>商品小計（'+qty()+' 件）</span><span>'+money(total())+'</span></div><div class="billLine"><span>結帳</span><span class="green">取貨時付款</span></div><div class="billLine"><span>付款方式</span><span>取貨付款</span></div><div class="between total"><span>'+(unresolved()?'暫計金額':'應付總額')+'</span><strong>'+money(total())+'</strong></div>'
  $('mobilePrice').innerHTML='<small>'+(unresolved()?'暫計':'合計')+' · '+qty()+' 件</small><b>'+money(total())+'</b>'
  $('badge').textContent=saved.length||''
@@ -97,7 +96,9 @@ function review(){
  if(!state.items.length)return choose()
  const k=state.items.findIndex(x=>x.id<0||x.n>max(x))
  if(k>=0){const r=state.items[k];return openBox('請先確認商品',esc(named(r))+(r.id<0?' 有多個可能選項，請確認顧客需要的商品。':' 目前數量超出庫存，請先調整。'),r.id<0?btn('選擇商品','editItem('+k+')'):btn('返回清單','closeDialog()'))}
- if(!state.name||!state.shop||!/^09[0-9]{8}$/.test(state.phone))return contact()
+ if(!state.name.trim())return contact('receiver','請填寫收件人姓名')
+ if(!/^09[0-9]{8}$/.test(state.phone))return contact('tel','手機需為 09 開頭的 10 碼')
+ if(!state.store)return contact('searchStore','請選擇正確的取貨門市')
  openBox('顧客確認單預覽','<div class="previewIntro"><b>健康優選｜訂單確認</b><p>請核對商品規格、數量和取貨門市。</p></div><b>'+esc(state.name)+'　'+esc(state.phone)+'</b><div class="readout">7-ELEVEN '+esc(state.shop)+' · 取貨付款<br>'+esc(state.addr)+'</div>'+state.items.map(r=>'<div class="between summaryItem"><div class="product">'+photo(r.id)+'<div class="desc"><b>'+esc(named(r))+'</b><small>'+esc(spec(r))+' × '+r.n+'</small>'+(r.check?'<small class="pending">原文 '+esc(r.title)+'</small>':'')+'</div></div><b>'+money(unit(r)*r.n)+'</b></div>').join('')+(state.memo?'<div class="readout">備註：'+esc(state.memo)+'</div>':'')+'<div class="between total"><span>合計</span><strong>'+money(total())+'</strong></div><small>按下確認建立訂單後才會正式送出。</small>',btn('返回編輯','closeDialog()','outline')+btn('確認建立訂單','share()','primary','Link2'))
 }
 function useManual(){state.source=$('msg').value.trim();render();review()}
@@ -126,8 +127,8 @@ function parseMessage(){
  return parseNow()
 }
 function assignStore(s,t){
- s.store=s.shop=s.addr=''
- if(t){s.store=t.id;s.shop=t.store_name+' '+(t.store_code||'');s.addr=t.address}
+ s.store=s.shop=s.addr=s.storeName=s.storeCode=''
+ if(t){s.store=t.id;s.storeName=t.store_name;s.storeCode=t.store_code||'';s.shop=t.store_name+(t.store_code?' '+t.store_code:'');s.addr=t.address;s.query=t.store_name}
 }
 async function parseNow(){
  const text=$('msg').value.trim()
@@ -150,42 +151,91 @@ async function parseNow(){
  state=s;dirty=true;closeDialog();render()
  }catch(e){if(token===modal.firstChild&&modal.open)openBox('解析失敗',esc(e.message),btn('返回修改','closeDialog()'))}
 }
-let options=[],timer
-function contact(){
- openBox('收件與取貨','<label>收件人<input id="receiver" value="'+esc(state.name)+'"></label><label>手機<input type="tel" id="tel" value="'+esc(state.phone)+'"></label><label>7-ELEVEN 門市<input type="search" id="searchStore" placeholder="輸入門市名稱、店號或地址" value="'+esc(state.shop||state.query)+'"></label><div id="stores"></div><div id="err" role="alert"></div>',btn('儲存資料','saveContact()'))
- const input=$('searchStore')
- function list(rows){
- options=rows
- $('stores').innerHTML=rows.map((t,i)=>'<button class="picker" onclick="pickStore('+i+')"><span>'+esc(t.store_name)+' '+esc(t.store_code)+'<small>'+esc(t.address)+'</small></span></button>').join('')||'查無門市，請換個關鍵字'
+let storeTimer,storeRequest=0,storeOwner
+function renderWarnings(){
+ const warnings=(state.warnings||[]).filter(w=>{
+   if(state.store && /找不到門市|手動選擇|地址搜尋門市/.test(w))return false
+   if(state.items.length && /沒有解析到商品|找不到商品/.test(w))return false
+   return true
+ })
+ $('warnings').textContent=warnings.join(' · ')
+}
+function normalizePhone(value){
+ return value.normalize('NFKC').replace(/\+886[\s-]?9/,'09').replace(/[\s-]/g,'')
+}
+function renderContact(){
+ const changed=storeOwner!==state
+ if(changed){
+   storeOwner=state;clearTimeout(storeTimer);storeRequest++
+   if(state.searching){state.searching=false}
  }
- input.dataset.selected=state.store?'saved':''
- input.oninput=()=>{
- const q=input.value.trim();clearTimeout(timer);input.dataset.selected='';$('stores').textContent=q?'搜尋中…':''
- if(q)timer=setTimeout(async()=>{
- try{const rows=await api('/api/stores?limit=40&search='+encodeURIComponent(q));if(input===$('searchStore')&&input.value.trim()===q&&!input.dataset.selected)list(rows)}
- catch{if(input===$('searchStore'))$('stores').textContent='查詢失敗，請重新輸入'}
- },250)
- }
- if(!state.store&&state.stores?.length)list(state.stores)
- else if(!state.store&&input.value)input.oninput()
+ $('receiver').value=state.name
+ $('tel').value=state.phone
+ $('searchStore').value=state.store?(state.storeName||state.shop):(state.query||'')
+ renderStores()
+ if(changed&&!state.store&&state.query&&!state.stores?.length)searchStores(true)
+}
+function renderStores(){
+ $('storeSelected').innerHTML=state.store?'<div class="chosen-store">'+icon('CircleCheck')+'<div><b>'+esc(state.storeName||state.shop)+(state.storeCode?' · 店號 '+esc(state.storeCode):'')+'</b><small>'+esc(state.addr)+'</small></div></div>':''
+ $('clearStore').hidden=!$('searchStore').value
+ const rows=state.stores||[]
+ $('stores').innerHTML=state.store?'':state.searching?'<p class="store-hint">搜尋中…</p>':rows.length?'<p class="store-hint">請點選取貨門市</p>'+rows.map((t,i)=>'<button type="button" class="picker" onclick="pickStore('+i+')"><span><b>'+esc(t.store_name)+' · '+esc(t.store_code)+'</b><small>'+esc(t.address)+'</small></span>'+icon('ChevronRight')+'</button>').join(''):state.query?'<p class="store-hint">'+esc(state.searchError||'尚未找到門市，請試試店名、6 碼店號或地址')+'</p>':''
+}
+function searchStores(immediate=false){
+ const owner=state,q=(state.query||'').trim(),request=++storeRequest
+ clearTimeout(storeTimer)
+ state.searching=!!q;state.stores=[];state.searchError=''
+ renderStores()
+ if(!q)return
+ storeTimer=setTimeout(async()=>{
+   try{
+     const rows=await api('/api/stores?limit=40&search='+encodeURIComponent(q))
+     if(owner!==state||request!==storeRequest||state.store)return
+     state.stores=Array.isArray(rows)?rows:[]
+   }catch(e){
+     if(owner!==state||request!==storeRequest)return
+     state.searchError='查詢失敗，請重新輸入門市關鍵字'
+   }finally{
+     if(owner===state&&request===storeRequest){state.searching=false;renderStores()}
+   }
+ },immediate?0:220)
+}
+$('receiver').oninput=e=>{
+ state.name=e.target.value;dirty=true
+ state.warnings=(state.warnings||[]).filter(w=>!/^姓名取|找不到姓名/.test(w))
+ $('err').textContent='';renderWarnings()
+}
+$('tel').oninput=e=>{
+ state.phone=normalizePhone(e.target.value);dirty=true;$('err').textContent=''
+}
+$('tel').onblur=()=>{ $('tel').value=state.phone }
+$('searchStore').oninput=e=>{
+ assignStore(state,null);state.query=e.target.value;state.stores=[];dirty=true;$('err').textContent=''
+ searchStores()
+}
+$('clearStore').onclick=()=>{
+ assignStore(state,null);state.query='';state.stores=[];state.searchError='';state.searching=false;storeRequest++;clearTimeout(storeTimer);dirty=true
+ $('searchStore').value='';$('err').textContent='';renderStores();$('searchStore').focus()
 }
 function pickStore(i){
- const t=options[i];$('searchStore').value=t.store_name+' '+(t.store_code||'');$('searchStore').dataset.selected=String(i);$('stores').textContent=t.address
+ const t=state.stores?.[i];if(!t)return
+ clearTimeout(storeTimer);storeRequest++
+ assignStore(state,t);state.stores=[];state.searching=false;state.searchError='';dirty=true
+ $('searchStore').value=state.storeName;$('err').textContent='';renderStores();renderWarnings()
 }
-function saveContact(){
- const sel=$('searchStore').dataset.selected
- if($('searchStore').value.trim()&&!sel){$('err').textContent='請從清單選取門市，或清空門市欄位';return}
- if($('tel').value&&!/^09[0-9]{8}$/.test($('tel').value.replace(/[^0-9]/g,''))){$('err').textContent='手機需為 09 開頭的 10 碼';return}
- if(sel!=='saved')assignStore(state,sel?options[Number(sel)]:null)
- state.query='';state.stores=[];state.name=$('receiver').value.trim();state.phone=$('tel').value.replace(/[\s-]/g,'');dirty=true;closeDialog();render()
+function contact(field,message){
+ closeDialog()
+ $('err').textContent=message
+ const input=$(field)
+ input.focus({preventScroll:true});input.scrollIntoView({block:'center',behavior:'smooth'})
 }
 let busy=false
 modal.oncancel=e=>{if(busy)e.preventDefault()}
 async function share(){
- if(busy||!state.items.length)return
+ if(busy||!state.items.length||!state.store||!state.name.trim()||!/^09[0-9]{8}$/.test(state.phone)||unresolved())return
  busy=true;openBox('建立中','請稍候…');modal.querySelector('button').disabled=true;modal.onclick=null
  try{
- const result=await api(root,{customer_name:state.name,phone:state.phone,store_id:state.store,note:state.memo,source:state.channel||'line_dm',items:state.items.map(r=>({product_id:catalog[r.id].key,variant_id:catalog[r.id].v[r.v][3],quantity:r.n}))})
+ const result=await api(root,{customer_name:state.name.trim(),phone:state.phone,store_id:state.store,note:state.memo,source:state.channel||'line_dm',items:state.items.map(r=>({product_id:catalog[r.id].key,variant_id:catalog[r.id].v[r.v][3],quantity:r.n}))})
  reply=result.confirm_text||result.order_no
  saved=saved.filter(d=>d.id!==state.id);state=blank();dirty=false;$('msg').value='';render()
  openBox('訂單已建立 · '+esc(result.order_no),'<div id="slip" style="white-space:pre-wrap">'+esc(reply)+'</div><p id="copied"></p>'+(result.source_recorded===false?'來源未記錄':''),btn('下一筆','closeDialog();newOrder()','outline')+btn('複製確認單','copyReply()'))
@@ -193,4 +243,5 @@ async function share(){
  finally{busy=false}
 }
 render()
-function help(){openBox('操作說明','<h3>貼上訊息</h3><p>新訂單貼上後自動解析。修改原文後，請按重新解析。</p><h3>核對訂單</h3><p>點規格可換商品或規格。橘色原文請特別核對。門市須從清單選取，請勿只填「同上次」。</p><h3>送出與回覆</h3><p>預覽後按「確認建立訂單」才會送出。複製確認單後請自行回覆顧客。草稿會在離開或重新整理時清除。</p>')}
+function help(){openBox('操作說明','<h3>貼上訊息</h3><p>新訂單貼上後自動解析。修改原文後，請按重新解析。</p><h3>核對訂單</h3><p>點規格可換商品或規格。橘色原文請特別核對。姓名、手機、門市可直接修改。門市辨識不確定時，從候選清單直接點選。</p><h3>送出與回覆</h3><p>預覽後按「確認建立訂單」才會送出。複製確認單後請自行回覆顧客。草稿會在離開或重新整理時清除。</p>')}
+
