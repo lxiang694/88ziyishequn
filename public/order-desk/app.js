@@ -8,6 +8,17 @@ const unit=r=>r.id<0?0:catalog[r.id].v[r.v][1], max=r=>r.id<0?99:catalog[r.id].v
 const qty=()=>state.items.reduce((a,r)=>a+r.n,0),unresolved=()=>state.items.some(r=>r.id<0||r.n>max(r))
 const named=r=>r.id<0?r.title:catalog[r.id].name
 const spec=r=>r.id<0?'請確認商品':catalog[r.id].v[r.v][0]
+function displayPack(label){
+ const m=/^(\d{1,3}|[單一二兩三四五六七八九十])\s*(瓶|盒|包|罐|入|支)(?:裝)?(?:\s*\([^()+＋]*\))?$/.exec(label.normalize('NFKC').trim())
+ if(!m)return null
+ const ch={單:1,一:1,二:2,兩:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9,十:10}
+ return {count:ch[m[1]]||Number(m[1]),unit:m[2]}
+}
+function packLine(r){
+ if(r.id<0)return ''
+ const p=displayPack(spec(r))
+ return p&&p.count>0?'<small class="pack-total">實際數量 '+p.count*r.n+' '+p.unit+'</small>':''
+}
 function photo(id){
  if(id<0)return '<div class="photo pending">'+icon('CircleAlert')+'</div>'
  if(!catalog[id].img)return '<div class="photo">'+icon('Package')+'</div>'
@@ -20,7 +31,7 @@ function openBox(title,body,actions=''){
  if(!modal.open)modal.showModal()
  modal.scrollTop=0
 }
-modal.onclick=e=>{if(e.target===modal){let r=modal.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeDialog()}}
+modal.onclick=e=>{if(busy)return;if(e.target===modal){let r=modal.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeDialog()}}
 function btn(label,action,cls='primary',ic=''){return '<button class="'+cls+'" onclick="'+action+'">'+(ic?icon(ic):'')+label+'</button>'}
 function confirmChange(action){
  if(!dirty){action();return}
@@ -49,7 +60,7 @@ function render(){
  $('channel').value=state.channel||'line_dm';renderWarnings()
  $('count').textContent=state.items.length
  $('lines').innerHTML=state.items.length?'<div class="tableHead"><span>商品／規格</span><span>數量</span><span>小計</span></div>'+state.items.map((r,i)=>{
- const n=esc(named(r));return '<div class="item"><div class="product">'+photo(r.id)+'<div class="desc"><b>'+n+'</b>'+(r.check?'<small class="pending">請核對原文「'+esc(r.title)+'」</small>':'')+'<button class="spec '+(r.id<0?'pending':'')+'" onclick="editItem('+i+')" aria-label="選擇 '+n+' 規格">'+esc(spec(r))+(r.id<0?'':' · '+money(unit(r)))+icon('ChevronDown')+'</button>'+(r.n>max(r)?'<small class="pending">僅剩 '+max(r)+' 組</small>':'')+'</div></div><div class="quantity"><button aria-label="減少'+n+'" onclick="inc('+i+',-1)" '+(r.n<=1?'disabled':'')+'>'+icon('Minus')+'</button><b>'+r.n+'</b><button aria-label="增加'+n+'" onclick="inc('+i+',1)" '+(r.n>=max(r)?'disabled':'')+'>'+icon('Plus')+'</button></div><div class="amount">'+(r.id<0?'待確認':money(unit(r)*r.n))+'</div><button class="remove" aria-label="刪除'+n+'" onclick="removeItem('+i+')">'+icon('Trash2')+'</button></div>'
+ const n=esc(named(r));return '<div class="item"><div class="product">'+photo(r.id)+'<div class="desc"><b>'+n+'</b>'+(r.check?'<small class="pending">請核對原文「'+esc(r.title)+'」</small>':'')+'<button class="spec '+(r.id<0?'pending':'')+'" onclick="editItem('+i+')" aria-label="選擇 '+n+' 規格">'+esc(spec(r))+(r.id<0?'':' · '+money(unit(r)))+icon('ChevronDown')+'</button>'+packLine(r)+(r.n>max(r)?'<small class="pending">僅剩 '+max(r)+' 組</small>':'')+'</div></div><div class="quantity"><button aria-label="減少'+n+'" onclick="inc('+i+',-1)" '+(r.n<=1?'disabled':'')+'>'+icon('Minus')+'</button><b>'+r.n+'</b><button aria-label="增加'+n+'" onclick="inc('+i+',1)" '+(r.n>=max(r)?'disabled':'')+'>'+icon('Plus')+'</button></div><div class="amount">'+(r.id<0?'待確認':money(unit(r)*r.n))+'</div><button class="remove" aria-label="刪除'+n+'" onclick="removeItem('+i+')">'+icon('Trash2')+'</button></div>'
  }).join(''):'<div class="empty"><span class="emptyIcon">'+icon('ShoppingBag')+'</span>解析訊息，或手動新增商品</div>'
  $('memoBar').innerHTML=btn(esc(state.memo||'新增訂單備註'),'note()','','NotebookPen')
  renderContact()
@@ -57,7 +68,7 @@ function render(){
  $('mobilePrice').innerHTML='<small>'+(unresolved()?'暫計':'合計')+' · '+qty()+' 件</small><b>'+money(total())+'</b>'
  $('badge').textContent=saved.length||''
 }
-function inc(i,n){state.items[i].n+=n;dirty=true;render()}
+function inc(i,n){const r=state.items[i];r.n+=n;if(r.requested_count){const p=r.id>=0&&displayPack(spec(r));r.check=!!r.check||!p||p.unit!==r.requested_unit||p.count*r.n!==r.requested_count;r.requested_count=null;r.requested_unit=null}dirty=true;render()}
 function removeItem(i){state.items.splice(i,1);dirty=true;render();toast('已從確認單移除')}
 function note(){openBox('訂單備註','<textarea id="note" aria-label="訂單備註" rows="4" maxlength="200" placeholder="例如：方便的話，請一起寄出。">'+esc(state.memo)+'</textarea>',btn('儲存備註','saveNote()'))}
 function saveNote(){state.memo=$('note').value.trim();dirty=true;closeDialog();render()}
@@ -75,7 +86,15 @@ function variants(id,index){
  openBox('選擇商品規格','<div class="product">'+photo(id)+'<b>'+esc(c.name)+'</b></div><br>'+c.v.map(([label,price,stock],v)=>'<button '+(!stock?'disabled':'')+' class="picker '+(r?.id===id&&r.v===v?'chosen':'')+'" onclick="selectItem('+id+','+index+','+v+')"><span class="selecttext">'+esc(label)+'<small>'+(stock?'有庫存':'已售完')+'</small></span><strong>'+money(price)+'</strong>'+(r?.id===id&&r.v===v?icon('Check'):'')+'</button>').join('')+'<p class="muted" style="margin-top:16px">每個規格以一組計算。改選規格後，請核對組數。</p>',btn('改選其他商品','choose('+index+')','outline','Search'))
 }
 function selectItem(id,i,v){
- const item={id,v,n:state.items[i]?.n||1};if(i>=0&&state.items.some((r,k)=>k!==i&&r.id===id&&r.v===v))return openBox('已有相同規格','請直接調整原商品數量。',btn('返回','closeDialog()'))
+ const previous=state.items[i]
+ const item={id,v,n:previous?.n||1}
+ if(previous?.requested_count){
+   const pack=displayPack(catalog[id].v[v][0])
+   const matches=pack&&pack.count>0&&pack.unit===previous.requested_unit&&previous.requested_count%pack.count===0
+   item.n=matches?previous.requested_count/pack.count:1
+   item.title=previous.title;item.requested_count=previous.requested_count;item.requested_unit=previous.requested_unit;item.check=!matches
+ }
+ if(i>=0&&state.items.some((r,k)=>k!==i&&r.id===id&&r.v===v))return openBox('已有相同規格','請直接調整原商品數量。',btn('返回','closeDialog()'))
  if(i<0){const existing=state.items.find(x=>x.id===id&&x.v===v);if(existing){if(existing.n>=max(existing)){openBox('已達庫存上限','請改選其他規格。',btn('返回','choose()'));return}existing.n++}else state.items.push(item)}
  else state.items[i]=item
  dirty=true;closeDialog();render()
@@ -91,17 +110,18 @@ function drafts(){
 }
 function loadDraft(id){const copy=structuredClone(saved.find(x=>x.id===id));confirmChange(()=>{state=copy;$('msg').value=copy.message;dirty=false;render();closeDialog();window.scrollTo(0,0)})}
 function deleteDraft(id){saved=saved.filter(s=>s.id!==id);if(state.id===id){state.id=null;dirty=true}drafts();render()}
-function review(){
- if(state.source!==$('msg').value.trim())return openBox('訊息還沒解析','目前商品清單可能與最新訊息不同。請重新解析，或確認使用目前手動整理的清單。',btn('使用目前清單','useManual()','outline')+($('msg').value.trim()?btn('重新解析','parseNow(false)'):''))
+function submitOrder(){
+ if(busy)return
+ if(state.source!==$('msg').value.trim())return openBox('訊息還沒解析','目前商品清單可能與最新訊息不同。請重新解析，或確認使用目前手動整理的清單。',btn('依目前清單建立訂單','useManual()')+($('msg').value.trim()?btn('重新解析','parseNow(false)','outline'):''))
  if(!state.items.length)return choose()
  const k=state.items.findIndex(x=>x.id<0||x.n>max(x))
  if(k>=0){const r=state.items[k];return openBox('請先確認商品',esc(named(r))+(r.id<0?' 有多個可能選項，請確認顧客需要的商品。':' 目前數量超出庫存，請先調整。'),r.id<0?btn('選擇商品','editItem('+k+')'):btn('返回清單','closeDialog()'))}
  if(!state.name.trim())return contact('receiver','請填寫收件人姓名')
  if(!/^09[0-9]{8}$/.test(state.phone))return contact('tel','手機需為 09 開頭的 10 碼')
  if(!state.store)return contact('searchStore','請選擇正確的取貨門市')
- openBox('顧客確認單預覽','<div class="previewIntro"><b>健康優選｜訂單確認</b><p>請核對商品規格、數量和取貨門市。</p></div><b>'+esc(state.name)+'　'+esc(state.phone)+'</b><div class="readout">7-ELEVEN '+esc(state.shop)+' · 取貨付款<br>'+esc(state.addr)+'</div>'+state.items.map(r=>'<div class="between summaryItem"><div class="product">'+photo(r.id)+'<div class="desc"><b>'+esc(named(r))+'</b><small>'+esc(spec(r))+' × '+r.n+'</small>'+(r.check?'<small class="pending">原文 '+esc(r.title)+'</small>':'')+'</div></div><b>'+money(unit(r)*r.n)+'</b></div>').join('')+(state.memo?'<div class="readout">備註：'+esc(state.memo)+'</div>':'')+'<div class="between total"><span>合計</span><strong>'+money(total())+'</strong></div><small>按下確認建立訂單後才會正式送出。</small>',btn('返回編輯','closeDialog()','outline')+btn('確認建立訂單','share()','primary','Link2'))
+ return share()
 }
-function useManual(){state.source=$('msg').value.trim();render();review()}
+function useManual(){state.source=$('msg').value.trim();render();submitOrder()}
 let reply=''
 async function copyReply(){try{await navigator.clipboard.writeText(reply);$('copied').textContent='已複製確認文字，未傳送訊息。'}catch{let range=document.createRange();range.selectNodeContents($('slip'));const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);$('copied').textContent='已選取文字，請長按複製。'}}
 const catalog=[],root='/api/admin/quick-order'
@@ -145,8 +165,8 @@ async function parseNow(){
  for(const row of d.items){
  const c=row.selected,p=c&&catalog.find(x=>x.key===c.product_id),v=p?.v.findIndex(x=>x[3]===c.variant_id)??-1
  const existing=v>=0&&s.items.find(x=>x.id===p.id&&x.v===v)
- if(existing){existing.n+=row.quantity;existing.check=true;existing.title+='、'+row.raw;continue}
- s.items.push({id:v<0?-1:p.id,v,n:row.quantity,title:row.raw,check:v>=0&&!row.confident,ids:(row.candidates||[]).map(x=>x.product_id)})
+ if(existing){existing.n+=row.quantity;existing.check=true;existing.title+='、'+row.raw;if(existing.requested_unit&&existing.requested_unit===row.requested_unit)existing.requested_count+=row.requested_count;else{existing.requested_count=null;existing.requested_unit=null}continue}
+ s.items.push({id:v<0?-1:p.id,v,n:row.quantity,title:row.raw,requested_count:row.requested_count,requested_unit:row.requested_unit,check:v>=0&&!row.confident,ids:(row.candidates||[]).map(x=>x.product_id)})
  }
  state=s;dirty=true;closeDialog();render()
  }catch(e){if(token===modal.firstChild&&modal.open)openBox('解析失敗',esc(e.message),btn('返回修改','closeDialog()'))}
@@ -233,15 +253,16 @@ let busy=false
 modal.oncancel=e=>{if(busy)e.preventDefault()}
 async function share(){
  if(busy||!state.items.length||!state.store||!state.name.trim()||!/^09[0-9]{8}$/.test(state.phone)||unresolved())return
- busy=true;openBox('建立中','請稍候…');modal.querySelector('button').disabled=true;modal.onclick=null
+ busy=true;$('createOrder').disabled=true;openBox('建立中','請稍候…');modal.querySelector('button').disabled=true
  try{
  const result=await api(root,{customer_name:state.name.trim(),phone:state.phone,store_id:state.store,note:state.memo,source:state.channel||'line_dm',items:state.items.map(r=>({product_id:catalog[r.id].key,variant_id:catalog[r.id].v[r.v][3],quantity:r.n}))})
  reply=result.confirm_text||result.order_no
  saved=saved.filter(d=>d.id!==state.id);state=blank();dirty=false;$('msg').value='';render()
- openBox('訂單已建立 · '+esc(result.order_no),'<div id="slip" style="white-space:pre-wrap">'+esc(reply)+'</div><p id="copied"></p>'+(result.source_recorded===false?'來源未記錄':''),btn('下一筆','closeDialog();newOrder()','outline')+btn('複製確認單','copyReply()'))
+ openBox('訂單已建立 · '+esc(result.order_no),'<div id="slip" class="receipt-text">'+esc(reply)+'</div><p id="copied"></p>'+(result.source_recorded===false?'來源未記錄':''),btn('下一筆','closeDialog();newOrder()','outline')+btn('複製 LINE 確認單','copyReply()'))
  }catch(e){openBox('請核對訂單',esc(e.message)+'<p>若連線中斷，請先查訂單列表，避免重複建立。</p>',btn('返回','closeDialog()'))}
- finally{busy=false}
+ finally{busy=false;$('createOrder').disabled=false}
 }
 render()
-function help(){openBox('操作說明','<h3>貼上訊息</h3><p>新訂單貼上後自動解析。修改原文後，請按重新解析。</p><h3>核對訂單</h3><p>點規格可換商品或規格。橘色原文請特別核對。姓名、手機、門市可直接修改。門市辨識不確定時，從候選清單直接點選。</p><h3>送出與回覆</h3><p>預覽後按「確認建立訂單」才會送出。複製確認單後請自行回覆顧客。草稿會在離開或重新整理時清除。</p>')}
+function help(){openBox('操作說明','<h3>貼上訊息</h3><p>新訂單貼上後自動解析。修改原文後，請按重新解析。</p><h3>核對訂單</h3><p>點規格可換商品或規格。橘色原文請特別核對。姓名、手機、門市可直接修改。門市辨識不確定時，從候選清單直接點選。</p><h3>送出與回覆</h3><p>核對商品與收件資料後，按「確認建立訂單」直接送出。複製確認單後請自行回覆顧客。草稿會在離開或重新整理時清除。</p>')}
+
 

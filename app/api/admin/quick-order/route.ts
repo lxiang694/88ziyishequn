@@ -11,7 +11,8 @@ import { refreshStorefront } from '@/lib/storefrontCache'
 import { recipientNameError, suggestRecipientName } from '@/lib/recipientName'
 import { SITE_URL } from '@/lib/siteUrl'
 import { loadShipGroups } from '@/lib/shipPackagesRepo'
-import { packagesMessage, splitPackages } from '@/lib/shipPackages'
+import { splitPackages } from '@/lib/shipPackages'
+import { buildQuickOrderConfirmation } from '@/lib/quickOrder/confirmation'
 
 /**
  * POST /api/admin/quick-order —— 後台代客下單。
@@ -77,7 +78,7 @@ export async function POST(req: NextRequest) {
   // ── 門市：用 id 重查，不信畫面傳來的名稱與地址 ─────────
   const { data: store, error: sErr } = await supabaseAdmin
     .from('stores_711')
-    .select('id, store_name, county, district, address, is_active')
+    .select('id, store_code, store_name, county, district, address, is_active')
     .eq('id', store_id)
     .maybeSingle()
 
@@ -184,31 +185,17 @@ export async function POST(req: NextRequest) {
 
   // 回傳一段可以直接貼回 Line 的確認訊息 ——
   // 下單後還要自己打一次確認訊息，是這個流程剩下最花時間的一步
-  const total = items.reduce((s, i) => s + i.unit_price * i.quantity, 0)
-  // 現貨＋預購會分兩包寄、分兩次付款：確認訊息裡就寫清楚每包多少，客人取第一包時才不會以為寄錯
-  const shipGroups = await loadShipGroups(items.map(i => i.variant_id)).catch(() => ({}))
-  const packages = splitPackages(items.map(i => ({
-    variant_id: i.variant_id, name: `${i.product_name}${i.variant_name ? ` ${i.variant_name}` : ''}`,
+  const total = Number(result?.total_amount ?? items.reduce((s, i) => s + i.unit_price * i.quantity, 0))
+  // 確認文字使用實際成立的訂單金額與伺服器查得的商品及門市資料。
+  const confirmedItems = items.map(i => ({
+    variant_id: i.variant_id, product_name: i.product_name, variant_name: i.variant_name,
     quantity: i.quantity, subtotal: i.unit_price * i.quantity,
-  })), shipGroups)
-  const confirmText = [
-    `${customer_name} 您好，訂單已成立 👌`,
-    '',
-    ...(packages
-      ? packagesMessage(packages)
-      : items.map(i => `・${i.product_name}${i.variant_name ? ` ${i.variant_name}` : ''} ×${i.quantity}`)),
-    '',
-    `金額：NT$${total.toLocaleString('en-US')}（${packages ? `${packages.length} 包合計，` : ''}貨到付款）`,
-    `取貨門市：7-11 ${store.store_name}（${store.county}${store.district}）`,
-    '',
-    // 代客下單不用給訂單編號（客人用不到）；出貨不另外通知，貨到門市 7-11 會發簡訊
-    packages ? '每個包裹到店後，7-11 都會傳簡訊通知您取貨 📩' : '商品到店後，7-11 會傳簡訊通知您取貨 📩',
-    '取貨時再付款即可，謝謝您的訂購 🙏',
-    '',
-    '🌿 健康優選線上商城',
-    '還有更多保健食品、養生好物，歡迎有空逛逛～',
-    `👉 ${SITE_URL}`,
-  ].join('\n')
+  }))
+  const shipGroups = await loadShipGroups(items.map(i => i.variant_id)).catch(() => ({}))
+  const packages = splitPackages(confirmedItems, shipGroups)
+  const confirmText = buildQuickOrderConfirmation({
+    customerName: customer_name, items: confirmedItems, total, store, packages, siteUrl: SITE_URL,
+  })
 
   refreshStorefront()
   return NextResponse.json({
@@ -223,3 +210,4 @@ export async function POST(req: NextRequest) {
     },
   })
 }
+

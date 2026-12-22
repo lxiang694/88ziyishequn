@@ -36,6 +36,8 @@
  */
 
 export interface ParsedItem {
+  /** 明確寫出的商品數量單位，供包裝規格換算。 */
+  requested_unit?: string
   /** 原始文字，例如「20mg 葉黃素軟膠囊」 */
   raw: string
   quantity: number
@@ -86,7 +88,7 @@ const PHONE_RE = /09\d{8}/
  * 「30粒裝」「500ml」是規格的一部分，當成數量會直接下錯單。
  */
 const QTY_MARK_RE = /[xX×＊*]\s*(\d{1,3})(?=\s|$|[,、，+])/
-const QTY_UNIT_RE = /(\d{1,3})\s*(?:瓶|盒|包|罐|組|入|件|支)(?=\s|$|[,、，+])/
+const QTY_UNIT_RE = /(\d{1,3})\s*(瓶|盒|包|罐|組|入|件|支)(?=\s|$|[,、，+])/
 
 /** 商品之間的分隔：換行、頓號、逗號、加號 */
 const ITEM_SPLIT_RE = /[\n、,，+]+/
@@ -100,7 +102,7 @@ const MAX_QTY = 999
  * 先照分隔符切，再對每一段找數量。沒寫數量的當成 1 ——
  * 客戶寫「葉黃素」就是要一瓶，不該因此擋下整張單。
  */
-export function parseItems(text: string): ParsedItem[] {
+export function parseItems(text: string, preserveUnits = false): ParsedItem[] {
   const out: ParsedItem[] = []
 
   const digits: Record<string,string> = {一:'1',二:'2',兩:'2',三:'3',四:'4',五:'5',六:'6',七:'7',八:'8',九:'9',十:'10'}
@@ -131,7 +133,7 @@ export function parseItems(text: string): ParsedItem[] {
       if (unit && unit.index !== undefined) {
         const name = rest.slice(0, unit.index).trim()
         const qty = Number(unit[1])
-        if (name) out.push({ raw: name, quantity: clampQty(qty) })
+        if (name) out.push({ raw: name, quantity: clampQty(qty), ...(preserveUnits ? { requested_unit: unit[2] } : {}) })
         rest = rest.slice(unit.index + unit[0].length)
         continue
       }
@@ -158,7 +160,7 @@ function clampQty(n: number): number {
  * **不要用猜的補上** —— 這段文字最後會變成真的訂單，
  * 猜錯的是別人的地址跟電話。
  */
-export function parseQuickOrder(input: string): ParsedOrder {
+export function parseQuickOrder(input: string, preserveUnits = false): ParsedOrder {
   const warnings: string[] = []
   const text = joinPhoneDigits(toHalfWidth(input || '').replace(/\+886[ -]?9(?=[\d -]{8})/g,'09')).trim()
     .replace(/^(?:我是|收件人是)\s*([一-鿿]{2,4})(?=[，,\s])/,'$1')
@@ -172,7 +174,7 @@ export function parseQuickOrder(input: string): ParsedOrder {
   }
 
   // 有標籤或「○○門市」寫法 → 逐行辨識，不管順序
-  const labeled = parseLabeled(text)
+  const labeled = parseLabeled(text, preserveUnits)
   if (labeled) return labeled
 
   const m = PHONE_RE.exec(text)
@@ -205,7 +207,7 @@ export function parseQuickOrder(input: string): ParsedOrder {
 
   if (!store_query) warnings.push('手機號碼後面沒有門市名稱')
 
-  const items = parseItems(itemText)
+  const items = parseItems(itemText, preserveUnits)
   if (items.length === 0) warnings.push('沒有解析到商品')
 
   return { customer_name, phone, store_query, store_address: '', items, warnings }
@@ -270,7 +272,7 @@ function cleanStoreName(name: string): string {
  * 有標籤（「收件人：」「電話：」…）或「○○門市」寫法的訊息。
  * 沒有任何這類線索時回傳 null，交給原本的固定順序解析。
  */
-export function parseLabeled(text: string): ParsedOrder | null {
+export function parseLabeled(text: string, preserveUnits = false): ParsedOrder | null {
   const lines = text
     .split('\n')
     .flatMap(line => line.replace(INLINE_LABEL_RE, '\n').split('\n'))
@@ -356,8 +358,9 @@ export function parseLabeled(text: string): ParsedOrder | null {
   if (!store && !address) warnings.push('找不到門市名稱')
   else if (!store) warnings.push('只找到門市地址，已用地址搜尋門市，請確認')
 
-  const items = parseItems(itemTexts.join('\n'))
+  const items = parseItems(itemTexts.join('\n'), preserveUnits)
   if (items.length === 0) warnings.push('沒有解析到商品，請按「手動加商品」')
 
   return { customer_name: name, phone, store_query: store, store_address: address, items, warnings }
 }
+
