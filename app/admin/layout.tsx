@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { Toaster } from 'react-hot-toast'
 import toast from 'react-hot-toast'
+import { ADMIN_LOGIN_PATH } from '@/lib/adminSessionPolicy'
 
 interface AdminInfo { id: number; name: string; role_key: string; role_name: string; permissions: string[] }
 
@@ -54,16 +55,57 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [downloadAlerts, setDownloadAlerts] = useState(0)
   const isLoginPage = pathname === '/admin/login'
 
+  const [sessionError, setSessionError] = useState(false)
+  const loggingOut = useRef(false)
+  const retrySession = useRef<() => void>(() => {})
+
   useEffect(() => {
     if (isLoginPage) { setChecked(true); return }
-    fetch('/api/admin/auth/me')
-      .then(r => r.json())
-      .then(d => {
-        if (d.success) setAdmin(d.data)
-        else router.replace('/admin/login')
-        setChecked(true)
-      })
-      .catch(() => { router.replace('/admin/login'); setChecked(true) })
+    let mounted = true
+    let busy = false
+    const controller = new AbortController()
+    const check = async () => {
+      if (!mounted || busy || loggingOut.current) return
+      busy = true
+      try {
+        const r = await fetch('/api/admin/auth/me', { cache: 'no-store', signal: controller.signal })
+        if (!mounted || loggingOut.current) return
+        if (r.status === 401) {
+          setAdmin(null)
+          setSessionError(false)
+          router.replace(ADMIN_LOGIN_PATH)
+          return
+        }
+        if (!r.ok) throw new Error('session temporarily unavailable')
+        const d = await r.json()
+        if (!mounted || loggingOut.current) return
+        if (!d.success || !d.data) throw new Error('invalid response')
+        setAdmin(d.data)
+        setSessionError(false)
+      } catch {
+        if (mounted && !loggingOut.current) setSessionError(true)
+      } finally {
+        busy = false
+        if (mounted && !loggingOut.current) setChecked(true)
+      }
+    }
+    const onVisible = () => { if (document.visibilityState === 'visible') void check() }
+    retrySession.current = () => { void check() }
+    void check()
+    window.addEventListener('focus', onVisible)
+    window.addEventListener('pageshow', onVisible)
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', onVisible)
+    const interval = window.setInterval(onVisible, 5 * 60 * 1000)
+    return () => {
+      mounted = false
+      controller.abort()
+      window.clearInterval(interval)
+      window.removeEventListener('focus', onVisible)
+      window.removeEventListener('pageshow', onVisible)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('online', onVisible)
+    }
   }, [pathname, isLoginPage, router])
 
   // 記錄每次頁面瀏覽（登入頁除外），供超級管理員稽核；用 ref 去重避免同頁重複記錄
@@ -102,14 +144,31 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       <div className="text-gray-600 text-lg">載入中...</div>
     </div>
   )
+  if (!admin && sessionError) return (
+    <div className="min-h-screen bg-gray-100 flex items-center justify-center p-6">
+      <div className="bg-white rounded-xl p-6 text-center shadow-sm">
+        <p className="font-semibold">暫時無法確認登入狀態</p>
+        <p className="text-gray-600 mt-2">請確認網路連線，登入資訊仍保留。</p>
+        <button onClick={() => retrySession.current()} className="btn-primary mt-4 px-6 py-3">重新連線</button>
+      </div>
+    </div>
+  )
   if (!admin) return null
 
   const visibleNav = NAV.filter(item => hasAccess(admin.permissions, item.perms))
 
   const handleLogout = async () => {
-    await fetch('/api/admin/auth/me', { method: 'DELETE' })
-    toast.success('已登出')
-    router.push('/admin/login')
+    if (loggingOut.current) return
+    loggingOut.current = true
+    try {
+      const r = await fetch('/api/admin/auth/me', { method: 'DELETE' })
+      if (!r.ok) throw new Error('logout failed')
+      setAdmin(null)
+      window.location.replace(ADMIN_LOGIN_PATH)
+    } catch {
+      loggingOut.current = false
+      toast.error('暫時無法登出，請重試')
+    }
   }
 
   const roleLabel: Record<string, string> = {
@@ -179,9 +238,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </Link>
           </div>
         </header>
+        {sessionError && <div role="status" className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-sm text-amber-900 flex flex-wrap items-center gap-2">
+          網路連線不穩，已保留目前畫面。
+          <button className="underline font-semibold" onClick={() => retrySession.current()}>重新連線</button>
+        </div>}
         <main className="flex-1 p-4 md:p-6 overflow-auto">{children}</main>
       </div>
       <Toaster position="top-center" toastOptions={{ duration: 3000, style: { fontSize: '15px', fontWeight: '600' } }} />
     </div>
   )
 }
+

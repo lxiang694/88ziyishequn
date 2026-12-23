@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import bcrypt from 'bcryptjs'
 import { supabaseAdmin } from '@/lib/supabase'
-import { signToken } from '@/lib/auth'
+import { ADMIN_REFRESH_COOKIE, STANDARD_ACCESS_SECONDS, REMEMBERED_ACCESS_SECONDS } from '@/lib/adminSessionPolicy'
+import { issueRememberedSession, revokeRememberedSession, setAccessCookie, setRememberCookie, noStore } from '@/lib/adminSessions'
 import { writeAuditLog } from '@/lib/audit'
 import { isLocked, lockedMessage, LOCK_MINUTES, MAX_FAILED_LOGINS, WRONG_PASSWORD_MESSAGE } from '@/lib/adminLoginLock'
 
 export async function POST(req: NextRequest) {
   try {
-    const { account, password } = await req.json()
+    const { account, password, remember } = await req.json()
     if (!account || !password) {
       return NextResponse.json({ success: false, error: '請輸入帳號與密碼' }, { status: 400 })
     }
@@ -57,26 +58,19 @@ export async function POST(req: NextRequest) {
     const role_key = user.admin_roles?.role_key || ''
     const role_name = user.admin_roles?.role_name || ''
 
-    const token = signToken({
-      id: user.id,
-      name: user.name,
-      account: user.account,
-      role_key,
-      permissions,
-    })
-
+    const admin = { id: user.id, name: user.name, account: user.account, role_key, permissions }
+    const previous = req.cookies.get(ADMIN_REFRESH_COOKIE)?.value
+    if (!await revokeRememberedSession(previous)) {
+      return NextResponse.json({ success: false, error: '暫時無法更新登入裝置，請稍後再試' }, { status: 503, headers: noStore })
+    }
+    const secret = remember === true ? await issueRememberedSession(user.id, user.password_hash) : null
     const res = NextResponse.json({
-      success: true,
-      data: { id: user.id, name: user.name, account: user.account, role_key, role_name, permissions },
-    })
+      success: true, remembered: !!secret,
+      data: { ...admin, role_name },
+    }, { headers: noStore })
 
-    res.cookies.set('admin_token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 60 * 60 * 8,
-      path: '/',
-    })
+    setAccessCookie(res, admin, secret ? REMEMBERED_ACCESS_SECONDS : STANDARD_ACCESS_SECONDS)
+    setRememberCookie(res, secret || '', secret ? undefined : 0)
 
     return res
   } catch (err) {
@@ -88,3 +82,4 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: false, error: '登入失敗，請稍後再試' }, { status: 500 })
   }
 }
+

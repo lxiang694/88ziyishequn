@@ -1,7 +1,9 @@
 import { NextRequest } from 'next/server'
 import jwt from 'jsonwebtoken'
 
-const COOKIE_NAME = 'admin_token'
+import { ADMIN_ACCESS_COOKIE, STANDARD_ACCESS_SECONDS } from './adminSessionPolicy'
+
+const COOKIE_NAME = ADMIN_ACCESS_COOKIE
 
 /**
  * 後台登入用的簽章金鑰。
@@ -27,20 +29,23 @@ export interface AdminTokenPayload {
   permissions: string[]
 }
 
-export function signToken(payload: AdminTokenPayload): string {
-  return jwt.sign(payload, jwtSecret(), { algorithm: 'HS256', expiresIn: '8h' })
+export function signToken(payload: AdminTokenPayload, seconds = STANDARD_ACCESS_SECONDS): string {
+  return jwt.sign(payload, jwtSecret(), { algorithm: 'HS256', expiresIn: Math.max(1, Math.min(STANDARD_ACCESS_SECONDS, seconds)) })
 }
 
-export function verifyToken(token: string): AdminTokenPayload | null {
+export type VerifiedAdmin = AdminTokenPayload & { exp: number; iat: number }
+
+export function verifyToken(token: string): VerifiedAdmin | null {
   try {
-    return jwt.verify(token, jwtSecret(), { algorithms: ['HS256'] }) as AdminTokenPayload
+    return jwt.verify(token, jwtSecret(), { algorithms: ['HS256'] }) as VerifiedAdmin
   } catch {
     return null
   }
 }
 
-export function getAdminFromRequest(req: NextRequest): AdminTokenPayload | null {
+export function getAdminFromRequest(req: NextRequest): VerifiedAdmin | null {
   const token = req.cookies.get(COOKIE_NAME)?.value
   if (!token) return null
   return verifyToken(token)
 }
+
