@@ -4,7 +4,7 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { formatPrice } from '@/lib/utils'
-import { lowestActivePrice, isInStock, buyableVariants, activeVariantCount } from '@/lib/productPricing'
+import { cardOffer, isInStock, buyableVariants, activeVariantCount } from '@/lib/productPricing'
 
 export interface CardProduct {
   id: number
@@ -27,7 +27,7 @@ interface Props {
 }
 
 export default function ProductCard({ product, rank, onAddToCart }: Props) {
-  const minPrice = lowestActivePrice(product)
+  const { minPrice, giftOnly, giftAvailable, needsDetails, varies } = cardOffer(product)
   const inStock = isInStock(product)
   const isMulti = buyableVariants(product).length > 1
   const variantCount = activeVariantCount(product)
@@ -88,17 +88,20 @@ export default function ProductCard({ product, rank, onAddToCart }: Props) {
             留給價格只剩 86px，連「NT$580 起」都會被截成「NT$5…」。
             報錯價比卡片高一點嚴重得多，所以維持兩行。 */}
         <div className="mt-auto pt-2.5">
-          {minPrice !== null ? (
+          {giftOnly ? (
+            <div className="text-[19px] font-bold leading-snug text-[#244E3D]">免費贈送</div>
+          ) : minPrice !== null ? (
             <div className="text-[19px] font-bold leading-snug tabular-nums text-[#244E3D] [overflow-wrap:anywhere] sm:text-xl">
               {formatPrice(minPrice)}
-              {isMulti && <span className="ml-0.5 text-[13px] font-normal text-gray-500">起</span>}
+              {varies && <span className="ml-0.5 text-[13px] font-normal text-gray-500">起</span>}
             </div>
           ) : (
             <div className="text-[14px] font-semibold text-[#526358]">價格請見詳情</div>
           )}
 
-          {minPrice === null && inStock ? (
-            <Link href={`/products/${product.slug}`} className="mt-2 flex min-h-[48px] items-center justify-center rounded-xl border border-[#B8C9BA] px-2 text-center text-[15px] font-bold text-[#244E3D] hover:bg-[#E6EFE8]">查看詳情</Link>
+          {giftAvailable && !giftOnly && <p className="mt-1 text-[13px] text-[#526358]">另有免費贈品規格</p>}
+          {needsDetails && inStock ? (
+            <Link href={`/products/${product.slug}`} className="mt-2 flex min-h-[48px] items-center justify-center rounded-xl border border-[#B8C9BA] px-2 text-center text-[15px] font-bold text-[#244E3D] hover:bg-[#E6EFE8]">{giftAvailable ? '查看領取方式' : '查看詳情'}</Link>
           ) : (
             <button type="button" onClick={() => onAddToCart(product)} disabled={!inStock}
               className="mt-2 flex w-full min-h-[48px] items-center justify-center rounded-xl bg-[#244E3D] px-2 py-2.5 text-center text-[15px] font-bold text-white transition-colors hover:bg-[#193B2D] active:bg-[#193B2D] disabled:bg-[#EDF0EC] disabled:text-[#526358]">

@@ -45,3 +45,15 @@ export function buyableVariants(product: any): any[] {
 export function activeVariantCount(product: any): number {
   return (product?.product_variants || []).filter((v: any) => v.is_active).length
 }
+
+/** 卡片的價格只參考還有庫存的規格；不將售完的價錢誤報成可購買價格。 */
+export function cardOffer(product: any) {
+  const available = buyableVariants(product)
+  const zero = available.filter(v => v.sale_price === 0)
+  const giftAvailable = zero.some(v => /贈送|贈品|免費/.test(String(v.variant_name || '')))
+  const paidPrices = available.map(v => v.sale_price).filter(p => typeof p === 'number' && Number.isFinite(p) && p > 0)
+  const minPrice = paidPrices.length ? Math.min(...paidPrices) : null
+  const giftOnly = available.length > 0 && zero.length === available.length &&
+    zero.every(v => /贈送|贈品|免費/.test(String(v.variant_name || '')))
+  return { minPrice, giftOnly, giftAvailable, needsDetails: zero.length > 0 || minPrice === null, varies: new Set(paidPrices).size > 1 }
+}
