@@ -22,6 +22,7 @@ export default function ProductReviews({ productId, productSlug, productName, in
   setFormOpen: (open: boolean) => void
 }) {
   const [summary, setSummary] = useState(initial.summary)
+  const [ready, setReady] = useState(initial.ready)
   const [reviews, setReviews] = useState(initial.reviews)
   const [hasMore, setHasMore] = useState(initial.hasMore)
   const [filter, setFilter] = useState<Filter>('all')
@@ -36,7 +37,8 @@ export default function ProductReviews({ productId, productSlug, productName, in
       if (typeof f === 'number') params.set('rating', String(f))
       if (f === 'verified') params.set('verified', '1')
       const d = await (await fetch('/api/reviews?' + params)).json()
-      if (!d.success) return
+      if (!d.success || !d.ready) return
+      setReady(true)
       setSummary(d.summary)
       setReviews(cur => offset ? [...cur, ...d.reviews] : d.reviews)
       setHasMore(d.hasMore)
@@ -57,13 +59,13 @@ export default function ProductReviews({ productId, productSlug, productName, in
   ]
 
   return (
-    <section id="reviews" className="scroll-mt-32 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm" aria-labelledby="reviews-heading">
+    <section id="reviews" className="scroll-mt-32 rounded-2xl border border-[#E1E5D9] bg-white p-4 sm:p-6" aria-labelledby="reviews-heading">
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 id="reviews-heading" className="text-[19px] font-bold text-gray-900">商品評價{count > 0 && <span className="ml-1.5 text-base font-semibold text-gray-500">({count})</span>}</h2>
+        <h2 id="reviews-heading" className="text-[19px] font-bold text-[#244E3D]">商品評價{count > 0 && <span className="ml-1.5 text-base font-semibold text-gray-500">({count})</span>}</h2>
         {count > 0 && (
           <button type="button" onClick={() => setFormOpen(true)}
-            className="flex-shrink-0 rounded-full border-2 border-green-700 px-4 py-2 text-sm font-bold text-green-700 hover:bg-green-50">
-            ✏️ 寫評價
+            className="flex-shrink-0 rounded-full border-2 border-green-700 px-4 py-2 text-sm font-bold text-[#244E3D] hover:bg-green-50">
+            寫評價
           </button>
         )}
       </div>
@@ -76,20 +78,24 @@ export default function ProductReviews({ productId, productSlug, productName, in
           medium="review" />
       )}
 
-      {count === 0 ? (
-        <div className="rounded-2xl bg-gray-50 px-4 py-8 text-center">
-          <Stars value={0} size={28} className="mb-3" />
-          <p className="font-bold text-gray-800">還沒有人評價這個商品</p>
-          <p className="mt-1 text-[15px] text-gray-600">用過的話，歡迎分享您的心得給其他人參考</p>
+      {!ready && count === 0 ? (
+        <div className="rounded-xl bg-[#F7F5EE] p-4">
+          <p className="text-[15px] text-[#526358]">暫時無法載入評價。</p>
+          <button type="button" disabled={loading} onClick={() => load('all', 0)} className="mt-2 min-h-[44px] font-bold text-[#244E3D]">{loading ? '載入中…' : '重新載入'}</button>
+        </div>
+      ) : count === 0 ? (
+        <div className="rounded-2xl bg-[#F7F5EE] px-4 py-6 text-center">
+          <p className="font-bold text-[#244E3D]">歡迎分享您的使用心得</p>
+          <p className="mt-1 text-[15px] text-[#526358]">目前尚無顧客評價，用過的朋友可以留下真實感受。</p>
           <button type="button" onClick={() => setFormOpen(true)}
-            className="mt-4 rounded-xl bg-green-700 px-6 py-3 text-base font-bold text-white hover:bg-green-800">
-            ✏️ 寫第一則評價
+            className="mt-4 rounded-xl bg-[#244E3D] px-6 py-3 text-base font-bold text-white hover:bg-green-800">
+            寫第一則評價
           </button>
         </div>
       ) : (
         <>
           {/* 平均分數＋星數分布（點長條也能篩選） */}
-          <div className="flex items-center gap-5 rounded-2xl bg-amber-50/60 p-4">
+          <div className="flex items-center gap-5 rounded-2xl bg-[#F7F5EE] p-4">
             <div className="flex-shrink-0 text-center">
               <p className="text-[40px] font-bold leading-none text-gray-900 tabular-nums">{average.toFixed(1)}</p>
               <Stars value={average} size={16} className="mt-2" />
@@ -129,7 +135,7 @@ export default function ProductReviews({ productId, productSlug, productName, in
           {!loading && reviews.length === 0 && <p className="py-8 text-center text-gray-500">這個篩選沒有評價</p>}
           {hasMore && (
             <button type="button" onClick={() => load(filter, reviews.length)} disabled={loading}
-              className="mt-3 w-full rounded-xl border border-gray-200 py-3 text-[15px] font-bold text-green-700 hover:bg-green-50 disabled:opacity-50">
+              className="mt-3 w-full rounded-xl border border-gray-200 py-3 text-[15px] font-bold text-[#244E3D] hover:bg-green-50 disabled:opacity-50">
               {loading ? '載入中…' : '看更多評價'}
             </button>
           )}
@@ -155,9 +161,9 @@ function ReviewItem({ review: r }: { review: PublicReview }) {
           {Array.from(r.display_name)[0]}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-2 text-[15px] font-bold text-gray-800">
+          <p className="flex flex-wrap items-center gap-2 text-[15px] font-bold text-gray-800">
             {r.display_name}
-            {r.verified_purchase && <span className="rounded bg-green-50 px-1.5 py-0.5 text-[12px] font-bold text-green-700">✓ 已購買</span>}
+            {r.verified_purchase && <span className="rounded bg-green-50 px-1.5 py-0.5 text-[12px] font-bold text-[#244E3D]">✓ 已購買</span>}
           </p>
           <p className="flex items-center gap-2 text-[13px] text-gray-500">
             <Stars value={r.rating} size={13} />
@@ -173,7 +179,7 @@ function ReviewItem({ review: r }: { review: PublicReview }) {
       )}
       <p className={`mt-2 whitespace-pre-line text-[15px] leading-relaxed text-gray-800 ${long && !open ? 'line-clamp-4' : ''}`}>{r.content}</p>
       {long && (
-        <button type="button" onClick={() => setOpen(o => !o)} className="mt-1 text-[14px] font-bold text-green-700">
+        <button type="button" onClick={() => setOpen(o => !o)} className="mt-1 text-[14px] font-bold text-[#244E3D]">
           {open ? '收起' : '看完整內容'}
         </button>
       )}

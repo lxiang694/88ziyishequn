@@ -51,8 +51,8 @@ export default function ProductGallery({ images, alt, focus = null }: {
   }
 
   return (
-    <div>
-      <div className="group relative mb-3 overflow-hidden rounded-2xl bg-white shadow-sm">
+    <div id="product-gallery" className="min-w-0 scroll-mt-24">
+      <div className="group relative mb-3 overflow-hidden rounded-2xl border border-[#E1E5D9] bg-white">
         <div ref={track} aria-roledescription="carousel" aria-label="商品圖片"
           className="flex aspect-square snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {list.map((src, i) => (
@@ -71,14 +71,14 @@ export default function ProductGallery({ images, alt, focus = null }: {
             {/* 小圓點：目前這張拉長成膠囊 */}
             <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center gap-1.5" aria-hidden>
               {list.map((_, i) => (
-                <span key={i} className={`h-2 rounded-full shadow-sm transition-all ${i === index ? 'w-5 bg-green-600' : 'w-2 bg-white/90 ring-1 ring-black/10'}`} />
+                <span key={i} className={`h-2 rounded-full shadow-sm transition-all ${i === index ? 'w-5 bg-[#244E3D]' : 'w-2 bg-white/90 ring-1 ring-black/10'}`} />
               ))}
             </div>
             {/* 桌機左右箭頭（手機直接滑） */}
             <button type="button" aria-label="上一張" onClick={() => go(index - 1)}
-              className="absolute left-2 top-1/2 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-2xl text-gray-700 shadow-md transition-opacity hover:bg-white md:flex md:opacity-0 md:group-hover:opacity-100">‹</button>
+              className="absolute left-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-2xl text-gray-700 shadow-md transition-opacity hover:bg-white ">‹</button>
             <button type="button" aria-label="下一張" onClick={() => go(index + 1)}
-              className="absolute right-2 top-1/2 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-2xl text-gray-700 shadow-md transition-opacity hover:bg-white md:flex md:opacity-0 md:group-hover:opacity-100">›</button>
+              className="absolute right-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-2xl text-gray-700 shadow-md transition-opacity hover:bg-white ">›</button>
           </>
         )}
       </div>
@@ -88,8 +88,8 @@ export default function ProductGallery({ images, alt, focus = null }: {
           {list.map((src, i) => (
             <button key={src} type="button" onClick={() => go(i)} aria-label={`看第 ${i + 1} 張`} aria-current={i === index}
               className={`h-16 w-16 flex-shrink-0 overflow-hidden rounded-xl border-2 bg-white transition-colors
-                ${i === index ? 'border-green-600' : 'border-gray-200 opacity-70 hover:border-green-300'}`}>
-              <Image src={src} alt="" width={64} height={64} className="h-full w-full object-cover" />
+                ${i === index ? 'border-[#244E3D]' : 'border-gray-200 opacity-70 hover:border-green-300'}`}>
+              <Image src={src} alt="" width={64} height={64} className="h-full w-full object-contain" />
             </button>
           ))}
         </div>

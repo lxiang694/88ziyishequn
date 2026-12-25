@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { supabaseStorefront as supabaseAdmin } from '@/lib/supabase'
 import ProductDetailClient from '@/components/front/ProductDetailClient'
 import { fetchPublishedProduct, fetchRelatedArticles, fetchRecommendedProducts } from '@/lib/productQuery'
-import { lowestActivePrice, isInStock } from '@/lib/productPricing'
+import { detailOffer, isInStock } from '@/lib/productPricing'
 import { SITE_URL } from '@/lib/siteUrl'
 import { jsonLdHtml } from '@/lib/jsonLd'
 import { fetchReviews, fetchReviewSummary } from '@/lib/reviewRepo'
@@ -34,7 +34,7 @@ export async function generateMetadata(
     .from('products')
     .select(`
       product_name, short_intro, cover_image_url, slug,
-      product_variants(sale_price, is_active),
+      product_variants(sale_price, is_active, stock_qty, variant_name),
       product_images(image_url, sort_order)
     `)
     .eq('slug', slug)
@@ -46,11 +46,7 @@ export async function generateMetadata(
   }
 
   // 最低售價當「起」價
-  const prices = (product.product_variants || [])
-    .filter((v: any) => v.is_active)
-    .map((v: any) => v.sale_price)
-    .filter((p: number) => p > 0)
-  const minPrice = prices.length ? Math.min(...prices) : null
+  const minPrice = detailOffer(product).minPrice
   const priceText = minPrice != null ? `NT$${minPrice.toLocaleString('en-US')} 起` : ''
 
   // 描述：價格 ｜ 簡介 ｜ 取貨賣點
@@ -122,7 +118,7 @@ export default async function ProductDetailPage({ params }: { params: { slug: st
   // 讓 Google 知道這是一個商品、價格多少、有沒有現貨，搜尋結果才可能
   // 顯示價格與供應狀態。評分（aggregateRating）只在有會員真實評價時才放 ——
   // 捏造評分違反 Google 的結構化資料政策，也是不實廣告。
-  const price = product ? lowestActivePrice(product) : null
+  const price = product ? detailOffer(product).minPrice : null
   const jsonLd = product ? {
     '@context': 'https://schema.org',
     '@type': 'Product',

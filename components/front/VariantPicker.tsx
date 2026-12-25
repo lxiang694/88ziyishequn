@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react'
 import Image from 'next/image'
 import { useCart } from './CartContext'
 import { formatPrice } from '@/lib/utils'
+import { isGiftVariant } from '@/lib/productPricing'
 
 interface Variant {
   id: number
@@ -35,10 +36,11 @@ interface Props {
   preselect?: boolean
   confirmLabel?: string
   initialVariantId?: number | null
+  initialQuantity?: number
   onConfirm?: (variant: Variant, qty: number) => void
 }
 
-export default function VariantPicker({ product, onClose, onAdded, preselect = true, confirmLabel = '加入購物車', initialVariantId, onConfirm }: Props) {
+export default function VariantPicker({ product, onClose, onAdded, preselect = true, confirmLabel = '加入購物車', initialVariantId, initialQuantity = 1, onConfirm }: Props) {
   const { addItem } = useCart()
   const [selected, setSelected] = useState<Variant | null>(null)
   const [qty, setQty] = useState(1)
@@ -50,7 +52,7 @@ export default function VariantPicker({ product, onClose, onAdded, preselect = t
       const firstAvailable = product.product_variants.find(v => v.is_active && v.stock_qty > 0)
       const initial = product.product_variants.find(v => v.id === initialVariantId && v.is_active && v.stock_qty > 0)
       setSelected(initial || (preselect ? firstAvailable || null : null))
-      setQty(1)
+      setQty(initial ? Math.max(1, Math.min(initial.stock_qty, initialQuantity)) : 1)
     }
   }, [product])
 
@@ -72,7 +74,7 @@ export default function VariantPicker({ product, onClose, onAdded, preselect = t
   const headerImage = selected?.image_url || product.cover_image_url
 
   const handleAdd = () => {
-    if (!selected) return
+    if (!selected?.is_active || qty < 1 || qty > selected.stock_qty) return
     if (onConfirm) { onConfirm(selected, qty); onClose(); return }
     addItem({
       product_id: product.id,
@@ -110,10 +112,10 @@ export default function VariantPicker({ product, onClose, onAdded, preselect = t
         </div>
 
         {/* Header */}
-        <div className="flex items-start gap-4 px-5 pt-4 pb-4 border-b border-gray-100">
+        <div className="flex items-start gap-3 px-4 pt-4 pb-4 border-b border-gray-100">
           {headerImage ? (
             <button type="button" onClick={() => setZoom(headerImage)} aria-label="放大看圖片"
-              className={`relative flex-shrink-0 overflow-hidden rounded-xl bg-gray-100 ${hasVariantImages ? 'h-28 w-28' : 'h-20 w-20'}`}>
+              className={`relative flex-shrink-0 overflow-hidden rounded-xl bg-gray-100 ${hasVariantImages ? 'h-24 w-24' : 'h-20 w-20'}`}>
               <Image key={headerImage} src={headerImage} alt={selected?.image_url ? `${product.product_name} ${selected.variant_name}` : product.product_name}
                 fill className={hasVariantImages ? 'object-contain' : 'object-cover'} sizes="112px" />
               {hasVariantImages && <span className="absolute bottom-1 right-1 rounded-md bg-black/55 px-1.5 py-0.5 text-[11px] font-bold text-white">🔍 放大</span>}
@@ -121,14 +123,14 @@ export default function VariantPicker({ product, onClose, onAdded, preselect = t
           ) : (
             <div className="flex h-20 w-20 flex-shrink-0 items-center justify-center rounded-xl bg-gray-100 text-3xl">💊</div>
           )}
-          <div className="flex-1 min-w-0">
+          <div className="flex-1 min-w-0 break-words">
             <h3 className="font-bold text-gray-900 text-base leading-snug">{product.product_name}</h3>
             {product.short_intro && (
               <p className="text-gray-500 text-sm mt-1 line-clamp-2">{product.short_intro}</p>
             )}
             {selected && (
               <div className="mt-2 flex items-baseline gap-2">
-                <span className="text-xl font-bold text-green-700">{formatPrice(selected.sale_price)}</span>
+                <span className="text-xl font-bold text-[#244E3D]">{isGiftVariant(selected) ? '免費贈送' : formatPrice(selected.sale_price)}</span>
                 {selected.original_price && selected.original_price > selected.sale_price && (
                   <span className="text-gray-600 line-through text-base">{formatPrice(selected.original_price)}</span>
                 )}
@@ -137,7 +139,7 @@ export default function VariantPicker({ product, onClose, onAdded, preselect = t
           </div>
           <button
             onClick={onClose}
-            className="flex-shrink-0 w-12 h-12 flex items-center justify-center rounded-full hover:bg-gray-100 text-gray-600 hover:text-gray-800 transition-colors text-2xl"
+            className="flex-shrink-0 w-10 h-10 flex items-center justify-center rounded-full hover:bg-gray-100 text-gray-600 hover:text-gray-800 transition-colors text-2xl"
           >✕</button>
         </div>
 
@@ -155,7 +157,7 @@ export default function VariantPicker({ product, onClose, onAdded, preselect = t
                   disabled={outOfStock}
                   className={`w-full flex items-center justify-between px-4 py-3.5 min-h-[48px] rounded-xl border-2 transition-all text-left
                     ${isSelected
-                      ? 'border-green-600 bg-green-50'
+                      ? 'border-[#244E3D] bg-[#E6EFE8]'
                       : outOfStock
                       ? 'border-gray-100 bg-gray-50 cursor-not-allowed opacity-60'
                       : 'border-gray-200 hover:border-green-400 hover:bg-green-50/50'}`}
@@ -164,17 +166,17 @@ export default function VariantPicker({ product, onClose, onAdded, preselect = t
                     {/* 有上傳圖片的規格才放縮圖，沒上傳的不放 */}
                     {v.image_url && (
                       <span className="relative h-12 w-12 flex-shrink-0 overflow-hidden rounded-lg border border-gray-200 bg-white">
-                        <Image src={v.image_url} alt="" fill className={`object-cover ${outOfStock ? 'opacity-40' : ''}`} sizes="48px" />
+                        <Image src={v.image_url} alt="" fill className={`object-contain ${outOfStock ? 'opacity-40' : ''}`} sizes="48px" />
                       </span>
                     )}
-                    <span className={`font-semibold text-base ${isSelected ? 'text-green-800' : outOfStock ? 'text-gray-500' : 'text-gray-800'}`}>
+                    <span className={`font-semibold text-base ${isSelected ? 'text-[#244E3D]' : outOfStock ? 'text-gray-500' : 'text-gray-800'}`}>
                       {v.variant_name}
                       {outOfStock && <span className="ml-2 text-[13px] font-semibold text-red-600">（已售完）</span>}
                     </span>
                   </div>
-                  <div className="text-right flex-shrink-0 ml-4">
-                    <div className={`font-bold text-base ${isSelected ? 'text-green-700' : 'text-gray-700'}`}>
-                      {formatPrice(v.sale_price)}
+                  <div className="text-right flex-shrink-0 ml-2">
+                    <div className={`font-bold text-base ${isSelected ? 'text-[#244E3D]' : 'text-gray-700'}`}>
+                      {isGiftVariant(v) ? '免費贈送' : formatPrice(v.sale_price)}
                     </div>
                     {v.original_price && v.original_price > v.sale_price && (
                       <div className="text-gray-600 line-through text-[13px]">{formatPrice(v.original_price)}</div>

@@ -57,3 +57,19 @@ export function cardOffer(product: any) {
     zero.every(v => /贈送|贈品|免費/.test(String(v.variant_name || '')))
   return { minPrice, giftOnly, giftAvailable, needsDetails: zero.length > 0 || minPrice === null, varies: new Set(paidPrices).size > 1 }
 }
+
+/** Explicitly named gifts only; zero-priced paid variants are not promoted as gifts. */
+export function isGiftVariant(v: { sale_price: number; variant_name?: string | null }): boolean {
+  return v.sale_price === 0 && /贈送|贈品|免費/.test(v.variant_name || '')
+}
+
+/** The detail price follows the same available-stock policy as the homepage. */
+export function detailOffer(product: any) {
+  const available = buyableVariants(product)
+  const paid = available.map(v => v.sale_price).filter(p => typeof p === 'number' && Number.isFinite(p) && p > 0)
+  return {
+    ...cardOffer(product),
+    maxPrice: paid.length ? Math.max(...paid) : null,
+    availableCount: available.length,
+  }
+}

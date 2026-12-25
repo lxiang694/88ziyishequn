@@ -33,7 +33,7 @@ export default function LineFloatButton() {
     : 'bottom-[calc(72px+env(safe-area-inset-bottom))]'
   // 商品分類頁（手機）：每一列商品的「＋購物車」都在右邊，浮鈕放哪裡都會蓋到東西
   // （右下蓋購物車、左下蓋分類）。手機改成分類欄最下面的「LINE 客服」，電腦版照舊
-  const mobileHidden = onShopPage ? 'max-md:hidden' : ''
+  const mobileHidden = onShopPage || onProductPage ? 'max-md:hidden' : ''
   const isHome = pathname === '/'
 
   return (

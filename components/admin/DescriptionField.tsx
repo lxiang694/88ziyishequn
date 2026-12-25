@@ -46,7 +46,7 @@ const TEMPLATE = `商品重點
 保存方式
 置於陰涼乾燥處，避免陽光直射。`
 
-const SHOWN: SectionKind[] = ['summary', 'features', 'who', 'usage', 'pairing', 'spec', 'caution', 'storage']
+const SHOWN: SectionKind[] = ['selection', 'summary', 'features', 'who', 'usage', 'pairing', 'spec', 'caution', 'storage']
 
 export default function DescriptionField({ value, onChange, shortIntro, timings, action }: {
   value: string
@@ -124,6 +124,11 @@ export default function DescriptionField({ value, onChange, shortIntro, timings,
             <button type="button" onClick={() => formatLine(false)} className="min-h-[48px] rounded-xl border border-gray-300 px-4 text-sm font-bold text-gray-700">設為一般內文</button>
             <span className="text-sm text-gray-600">選取一行或把游標放在該行，再套用格式</span>
           </div>
+          <button type="button" disabled={kinds.has('selection')} onClick={() => {
+            onChange(value.trimEnd() + (value.trim() ? '\n\n' : '') + '小莊的選品理由\n')
+            setFormatMessage('已加入選品理由標題；請填寫實際體驗或選品依據。')
+            requestAnimationFrame(() => { const el = editor.current; if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length) } })
+          }} className="mb-2 min-h-[44px] rounded-xl border border-[#244E3D] px-3 text-sm font-bold text-[#244E3D] disabled:opacity-40">＋ 小莊的選品理由</button>
           <p role="status" className="mb-2 text-sm text-green-800">{formatMessage}</p>
           <textarea ref={editor} aria-label="商品介紹" className="form-input font-[inherit] leading-relaxed" rows={rows} value={value}
             onChange={e => onChange(e.target.value)} onPaste={onPaste}

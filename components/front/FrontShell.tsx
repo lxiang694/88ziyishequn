@@ -76,7 +76,7 @@ export default function FrontShell({ children }: { children: ReactNode }) {
 
           <div className="mt-8 border-t border-line pt-5 text-center">
             <p className="text-base font-bold text-gray-800">健康優選｜88自醫社群團購賣場</p>
-            <p className="mt-1 text-sm text-gray-600">有任何問題，請點右下角 LINE 聯絡客服</p>
+            <p className="mt-1 text-sm text-gray-600">有任何問題，請 <a href="https://line.me/ti/p/yJdrshwviU" target="_blank" rel="noopener noreferrer" className="font-bold text-[#244E3D] underline">LINE 聯絡客服</a></p>
             <p className="mt-3 text-[13px] text-gray-500">© {new Date().getFullYear()} 健康優選. All rights reserved.</p>
           </div>
         </div>
@@ -85,7 +85,7 @@ export default function FrontShell({ children }: { children: ReactNode }) {
           商品頁沒有導覽列，換成購買列（一排，約 76px），墊高一點。
           墊片要放在頁尾「下面」—— 以前商品頁把多出來的高度墊在頁尾上面，
           頁尾「商品分類」上方就空出一大段。 */}
-      <div className="md:hidden" aria-hidden style={{ height: `calc(${pathname.startsWith('/products/') ? 84 : 60}px + env(safe-area-inset-bottom))` }} />
+      <div className="md:hidden" aria-hidden style={{ height: `calc(${pathname.startsWith('/products/') ? 140 : 60}px + env(safe-area-inset-bottom))` }} />
       <LineFloatButton />
       <MobileBottomNav />
       <Toaster

@@ -17,7 +17,7 @@ import { normalizeProductHeading, parseFeatureHeading } from './productFeatureHe
 import { parseProductText, type ProductBlock } from './productText'
 
 export type SectionKind =
-  | 'intro' | 'summary' | 'features' | 'who' | 'usage' | 'pairing'
+  | 'intro' | 'summary' | 'selection' | 'features' | 'who' | 'usage' | 'pairing'
   | 'spec' | 'caution' | 'storage' | 'source' | 'other'
 
 export interface Section { kind: SectionKind; title: string; body: string }
@@ -28,6 +28,7 @@ export interface Section { kind: SectionKind; title: string; body: string }
  * 順序有意義：「使用注意事項」要先被認成注意事項。
  */
 const KIND_RULES: [SectionKind, RegExp][] = [
+  ['selection', /^(小莊的選品理由|小莊選品理由|選品理由|小莊自用分享|小莊親身體驗|小莊推薦理由)$/],
   ['caution', /(注意事項|注意|警語|禁忌|警告)$/],
   ['storage', /(保存方式|保存方法|保存|存放方式|存放|保存期限|有效期限)$/],
   ['pairing', /(搭配建議|搭配方式|搭配|怎麼搭)$/],
@@ -75,7 +76,7 @@ export function splitSections(text: string | null | undefined): Section[] {
   const lines = text.replace(/\r\n?/g, '\n').split('\n')
   const out: Section[] = []
   let cur: Section = { kind: 'intro', title: '', body: '' }
-  const push = () => { cur.body = cur.body.replace(/^\n+|\n+$/g, ''); if (cur.body.trim() || cur.kind !== 'intro') out.push(cur) }
+  const push = () => { cur.body = cur.body.replace(/^\n+|\n+$/g, ''); if (cur.kind === 'summary' && /(?:^|\n)\s*[—–－-]{1,3}\s*小莊\s*$/.test(cur.body)) cur = { ...cur, kind: 'selection', title: '小莊的選品理由' }; if (cur.body.trim() || cur.kind !== 'intro') out.push(cur) }
   for (const line of lines) {
     const h = detectSectionHeading(line)
     if (h) { push(); cur = { kind: h.kind, title: h.title, body: '' }; continue }
@@ -127,11 +128,11 @@ export function legacyToDescription(p: LegacyFields): string {
 export function sectionsToLegacy(sections: Section[]): Required<LegacyFields> {
   const pick = (kind: SectionKind) => sections.filter(s => s.kind === kind).map(s => s.body.trim()).filter(Boolean).join('\n\n') || null
   const rest = sections
-    .filter(s => ['intro', 'summary', 'features', 'who', 'other'].includes(s.kind))
+    .filter(s => ['intro', 'summary', 'selection', 'features', 'who', 'other'].includes(s.kind))
     .map(s => (s.kind === 'intro' || !s.title ? s.body.trim() : `${s.title}\n${s.body.trim()}`))
     .filter(Boolean)
   // 只有「適合誰」一區的話不加小標（跟以前的資料長得一樣）
-  const onlyWho = sections.filter(s => ['intro', 'summary', 'features', 'who', 'other'].includes(s.kind)).every(s => s.kind === 'who')
+  const onlyWho = sections.filter(s => ['intro', 'summary', 'selection', 'features', 'who', 'other'].includes(s.kind)).every(s => s.kind === 'who')
   return {
     suitable_people: onlyWho ? pick('who') : (rest.join('\n\n') || null),
     usage_method: pick('usage'),
@@ -181,7 +182,7 @@ export function featureBlocks(section: Section): ProductBlock[] {
 
 /** 後台用：這篇認出了哪些區塊（顯示「已辨識：重點 ✓ 特色 ✓ …」） */
 export const KIND_LABEL: Record<SectionKind, string> = {
-  intro: '開場', summary: '重點', features: '特色', who: '適合誰', usage: '怎麼用',
+  intro: '開場', summary: '重點', selection: '選品理由', features: '特色', who: '適合誰', usage: '怎麼用',
   pairing: '怎麼搭', spec: '規格', caution: '注意事項', storage: '保存', source: '來源', other: '其他',
 }
 

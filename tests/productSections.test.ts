@@ -87,3 +87,15 @@ test('「標籤：說明」一行一項（紫蘇籽油的適合誰）→ 拆成�
   assert.deepEqual(lineItems('適合不常吃魚的人。\n適合吃素的朋友。'), ['適合不常吃魚的人', '適合吃素的朋友'])
   assert.equal(lineItems('這是一段很長很長的說明文字，超過四十個字的時候就不應該被當成清單裡面的一個項目，因為那其實是一整個段落。\n短句'), null)
 })
+
+test('選品理由僅辨識明確標題或小莊簽名的商品重點，舊欄位保留全文', () => {
+  const signed = splitSections('商品重點\n我自己睡了一年多，覺得很舒服。\n\n—— 小莊\n\n注意事項\n躺感因人而異。')
+  assert.equal(signed[0].kind, 'selection')
+  assert.equal(signed[0].title, '小莊的選品理由')
+  assert.match(signed[0].body, /我自己睡了一年多/)
+  assert.equal(signed[1].kind, 'caution')
+  assert.equal(splitSections('商品重點\n每份一瓶。')[0].kind, 'summary')
+  assert.equal(splitSections('小莊的選品理由\n實際選品依據。')[0].kind, 'selection')
+  assert.match(sectionsToLegacy(signed).suitable_people!, /小莊的選品理由/)
+  assert.equal(sectionsToLegacy(signed).precautions, '躺感因人而異。')
+})

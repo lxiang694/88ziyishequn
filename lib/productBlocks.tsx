@@ -62,7 +62,7 @@ function block(b: ProductBlock, key: number, opts: RenderOpts = {}): React.React
     case 'h4':
       return (
         <p key={k} className="mt-7 first:mt-0 flex items-center gap-2 text-[1.08em] font-bold">
-          <span className="h-[1.05em] w-1 flex-shrink-0 rounded-full bg-green-600" aria-hidden />
+          <span className="h-[1.05em] w-1 flex-shrink-0 rounded-full bg-[#244E3D]" aria-hidden />
           {inline(b.text, k)}
         </p>
       )
@@ -71,9 +71,9 @@ function block(b: ProductBlock, key: number, opts: RenderOpts = {}): React.React
     // 說明包在同一張淡底卡片裡、段落間距縮小 —— 一個重點一張卡，掃讀很快
     case 'feature':
       return (
-        <div key={k} className="mt-3 first:mt-0 rounded-2xl bg-green-50/70 px-4 py-4 text-gray-900">
+        <div key={k} className="mt-3 first:mt-0 rounded-xl border border-[#E1E5D9] bg-[#F7F5EE] px-4 py-3.5 text-[#273A32]">
           <p className="flex items-start gap-2.5 text-[18px] font-bold leading-relaxed">
-            <span className="mt-[0.1em] flex-shrink-0 rounded-md bg-green-700 px-1.5 py-0.5 text-[0.78em] font-bold tabular-nums text-white">{b.num}</span>
+            <span className="mt-[0.1em] flex-shrink-0 rounded-md bg-[#244E3D] px-1.5 py-0.5 text-[0.78em] font-bold tabular-nums text-white">{b.num}</span>
             <span className="min-w-0">{inline(b.title, k)}</span>
           </p>
           {b.body.length > 0 && (
@@ -103,7 +103,7 @@ function block(b: ProductBlock, key: number, opts: RenderOpts = {}): React.React
             <li key={`${k}-${i}`} className="flex gap-2.5">
               {opts.list === 'check'
                 // 「適合誰」用綠色實心勾：一眼看出是「符合的情況」
-                ? <span className="mt-[0.15em] flex h-[1.3em] w-[1.3em] flex-shrink-0 items-center justify-center rounded-full bg-green-600 text-[0.72em] font-bold text-white" aria-hidden>✓</span>
+                ? <span className="mt-[0.15em] flex h-[1.3em] w-[1.3em] flex-shrink-0 items-center justify-center rounded-full bg-[#244E3D] text-[0.72em] font-bold text-white" aria-hidden>✓</span>
                 : <span className="mt-[0.72em] h-1.5 w-1.5 flex-shrink-0 rounded-full bg-current opacity-45" aria-hidden />}
               <span className="min-w-0">{labeled(item, `${k}-${i}`)}</span>
             </li>
