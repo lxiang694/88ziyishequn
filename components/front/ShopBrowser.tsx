@@ -1,16 +1,27 @@
 'use client'
 
+/**
+ * 賣場瀏覽：置頂固定搜尋 ＋ 左側分類欄 ＋ 右側商品列。
+ *
+ * 版面是常見的購物站分類動線：左邊一條窄欄固定住所有分類，右邊就是
+ * 商品，點左邊哪一個右邊就換哪一個。分類永遠在畫面上，不用捲回頂端
+ * 才能換 —— 這正是「按分類直接進入商品」該有的感覺。
+ *
+ * 初始商品由伺服器算好傳進來，第一份 HTML 就有商品內容 —— 分類頁
+ * 是要給 Google 收錄的，不能只送一個骨架下去。切分類走 Next 的
+ * 路由（每個分類有自己的網址，可以收藏、可以分享），搜尋才打 API。
+ */
+
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useCart } from './CartContext'
 import VariantPicker from './VariantPicker'
-import ProductCard, { type CardProduct } from './ProductCard'
 import ProductRow from './ProductRow'
 import GroupBuyStrip from './groupBuy/GroupBuyStrip'
 import { sortShopProducts, SHOP_SORTS, type ShopSort } from '@/lib/shopSort'
-import { availableNeeds, featuredProducts, filterNeed } from '@/lib/shopDiscovery'
-import { buyableVariants, cardOffer } from '@/lib/productPricing'
 import type { CampaignTeaser } from '@/lib/groupBuy/repo'
+import type { CardProduct } from './ProductCard'
+import { buyableVariants, cardOffer } from '@/lib/productPricing'
 
 export interface ShopCategory {
   id: number
@@ -23,49 +34,93 @@ export interface ShopCategory {
 interface Props {
   groupBuy: CampaignTeaser | null
   categories: ShopCategory[]
+  /** 目前選到的分類 slug；空字串代表「全部商品」 */
   activeSlug: string
   initialProducts: CardProduct[]
   heading: string
   subheading?: string
 }
 
-const PAGE_SIZE = 12
+const REVEAL_BATCH = 12
+/** 上一次顯示的分類（跨頁面保留），用來判斷是「換分類」還是「按上一頁回來」 */
 let lastShopSlug: string | null = null
-type SearchResult = { term: string; products: CardProduct[]; status: 'loading' | 'ready' | 'error' }
 
-export default function ShopBrowser({ categories, activeSlug, initialProducts, heading, groupBuy }: Props) {
+/**
+ * 左側分類欄與右側商品標題共用搜尋列下緣的位置。
+ *
+ *   固定表頭 h-16 / sm:h-20   →  64 / 80
+ *   搜尋列 py-3 ＋ 輸入框 h-12 ＋ 下框線  →  12 + 48 + 12 + 1 = 73
+ *   合計 137 / 153
+ *
+ * 搜尋框的高度寫死成 h-12 就是為了讓這個數字站得住；改動表頭高度或
+ * 搜尋列的 padding 時，下面這兩個字串要跟著改。
+ *
+ * 不能用樣板字串把數字拼進 class —— Tailwind 是掃原始碼字面量產生
+ * 樣式的，拼出來的 class 不會被產生，畫面上會完全看不出錯，只是沒黏住。
+ */
+const BELOW_SEARCH = 'top-[137px] sm:top-[153px]'
+// 分類欄高度寫在 globals.css 的 .shop-rail：除了上面的表頭＋搜尋列，手機還要扣掉
+// 底部導覽列（60px＋iPhone 安全區）。以前沒扣，最後幾個分類一直被底部導覽列蓋住、也捲不上來。
+
+export default function ShopBrowser({
+  categories, activeSlug, initialProducts, heading, subheading, groupBuy,
+}: Props) {
   const { addItem } = useCart()
   const [search, setSearch] = useState('')
   const [composing, setComposing] = useState(false)
-  const [result, setResult] = useState<SearchResult | null>(null)
+  const [result, setResult] = useState<{ term: string; products: CardProduct[]; status: 'loading' | 'ready' | 'error' } | null>(null)
   const [retry, setRetry] = useState(0)
-  const [need, setNeed] = useState('')
-  const [showNeeds, setShowNeeds] = useState(false)
-  const [showCategories, setShowCategories] = useState(false)
-  const [featured, setFeatured] = useState(false)
-  const [layout, setLayout] = useState<'grid' | 'list'>('grid')
-  const [sort, setSort] = useState<ShopSort>(activeSlug === 'new' ? 'new' : 'hot')
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
-  const [pickerProduct, setPickerProduct] = useState<CardProduct | null>(null)
-  const sentinelRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
   const term = search.trim()
   const searching = term.length > 0
   const loading = searching && (composing || !result || result.term !== term || result.status === 'loading')
   const failed = searching && !loading && result?.status === 'error'
-
+  const products = searching ? (!loading && !failed && result?.term === term ? result.products : []) : initialProducts
+  const [pickerProduct, setPickerProduct] = useState<CardProduct | null>(null)
+  const [visibleCount, setVisibleCount] = useState(REVEAL_BATCH * 2)
+  // 排序：新品上市預設照上架時間，其他預設熱銷
+  const defaultSort: ShopSort = activeSlug === 'new' ? 'new' : 'hot'
+  const [sort, setSort] = useState<ShopSort>(defaultSort)
+  const sentinelRef = useRef<HTMLDivElement>(null)
+  const railRef = useRef<HTMLElement>(null)
+  // 分類欄下面還有沒有看不到的分類：有的話底部顯示「更多分類 ▼」
+  const [railMore, setRailMore] = useState(false)
   useEffect(() => {
-    setSearch('')
+    const el = railRef.current
+    if (!el) return
+    const check = () => setRailMore(el.scrollTop + el.clientHeight < el.scrollHeight - 8)
+    check()
+    el.addEventListener('scroll', check, { passive: true })
+    window.addEventListener('resize', check)
+    return () => { el.removeEventListener('scroll', check); window.removeEventListener('resize', check) }
+  }, [categories.length])
+
+  // 伺服器換頁送來新的商品時，狀態要跟著換掉
+  useEffect(() => {
     setResult(null)
-    setNeed('')
-    setShowCategories(false)
-    setShowNeeds(false)
-    setFeatured(false)
-    setVisibleCount(PAGE_SIZE)
+    setSearch('')
+    setComposing(false)
+    setVisibleCount(REVEAL_BATCH * 2)
     setSort(activeSlug === 'new' ? 'new' : 'hot')
+  }, [initialProducts, activeSlug])
+
+  // 把目前分類捲進可視範圍 —— 分類多的時候，從頁尾點進來的那一個
+  // 可能在欄位下方看不到，使用者會以為自己沒選到
+  //
+  // 只捲分類欄自己，不用 scrollIntoView —— 它會連整個頁面一起捲，
+  // 換分類後頁面停在半中間，第一件商品被固定的標題列蓋住一截。
+  useEffect(() => {
+    const rail = railRef.current
+    const item = rail?.querySelector<HTMLElement>('[data-active="true"]')
+    if (rail && item) {
+      const top = item.offsetTop, bottom = top + item.offsetHeight
+      if (top < rail.scrollTop) rail.scrollTop = top
+      else if (bottom > rail.scrollTop + rail.clientHeight) rail.scrollTop = bottom - rail.clientHeight
+    }
+    // 換到另一個分類：頁面回到最上面，從第一件商品開始看。
+    // 同一個分類（例如從商品頁按上一頁回來）不動，保留瀏覽器記住的位置。
     if (lastShopSlug !== null && lastShopSlug !== activeSlug) window.scrollTo(0, 0)
     lastShopSlug = activeSlug
-  }, [activeSlug, initialProducts])
+  }, [activeSlug])
 
   // 與首頁共用商品搜尋和熱門詞資料；門市或個資等不安全的詞由原本的紀錄規則排除。
   // 每次新查詢取消舊請求，避免輸入新關鍵字或清除時被舊結果覆蓋。
@@ -89,185 +144,189 @@ export default function ShopBrowser({ categories, activeSlug, initialProducts, h
     return () => { clearTimeout(timer); controller.abort() }
   }, [term, composing, retry])
 
-  const needs = useMemo(() => availableNeeds(initialProducts), [initialProducts])
-  const popular = useMemo(() => featuredProducts(initialProducts), [initialProducts])
-  const products = searching
-    ? (!loading && !failed && result?.term === term ? result.products : [])
-    : featured ? popular : filterNeed(initialProducts, need)
-  const effectiveSort = searching ? sort : sort === 'relevance' ? (activeSlug === 'new' ? 'new' : 'hot') : sort
-  const sorted = useMemo(() => sortShopProducts(products, effectiveSort), [products, effectiveSort])
-  const visible = sorted.slice(0, visibleCount)
-
+  // 捲到底再多顯示一批（資料已經在手上，不用再打 API）
   useEffect(() => {
     const node = sentinelRef.current
-    if (!node || visibleCount >= sorted.length) return
+    if (!node) return
     const io = new IntersectionObserver(entries => {
-      if (entries[0].isIntersecting) setVisibleCount(n => Math.min(n + PAGE_SIZE, sorted.length))
-    }, { rootMargin: '260px' })
+      if (entries[0].isIntersecting) {
+        setVisibleCount(c => (c >= products.length ? c : c + REVEAL_BATCH))
+      }
+    }, { rootMargin: '400px' })
     io.observe(node)
     return () => io.disconnect()
-  }, [sorted.length, visibleCount, layout])
+  }, [products.length, visibleCount])
 
-  const changeSearch = (value: string) => {
-    const wasSearching = search.trim().length > 0
-    setSearch(value)
-    setNeed('')
-    setFeatured(false)
-    setShowCategories(false)
-    setShowNeeds(false)
-    setVisibleCount(PAGE_SIZE)
-    if (!value.trim()) {
-      setResult(null)
-      setSort(activeSlug === 'new' ? 'new' : 'hot')
-    } else if (!wasSearching) setSort('relevance')
-  }
-
-  const chooseNeed = (slug: string) => {
-    setNeed(slug)
-    setFeatured(false)
-    setShowNeeds(false)
-    setSort('hot')
-    setVisibleCount(PAGE_SIZE)
-  }
-  const chooseFeatured = (flag: boolean) => {
-    setFeatured(flag)
-    setNeed('')
-    setSort('hot')
-    setVisibleCount(PAGE_SIZE)
-  }
-  const add = (product: CardProduct) => {
+  const handleAddToCart = (product: CardProduct) => {
     const active = buyableVariants(product)
     if (active.length === 0 || cardOffer(product).needsDetails) return
-    if (active.length > 1) { setPickerProduct(product); return }
-    const v = active[0]
-    addItem({
-      product_id: product.id, product_name: product.product_name, product_slug: product.slug,
-      cover_image_url: v.image_url || product.cover_image_url, variant_id: v.id,
-      variant_name: v.variant_name, sku_code: v.sku_code, unit_price: v.sale_price,
-      quantity: 1, stock_qty: v.stock_qty,
-    })
+    if (active.length === 1) {
+      addItem({
+        product_id: product.id, product_name: product.product_name,
+        product_slug: product.slug, cover_image_url: active[0].image_url || product.cover_image_url,
+        variant_id: active[0].id, variant_name: active[0].variant_name,
+        sku_code: active[0].sku_code, unit_price: active[0].sale_price,
+        quantity: 1, stock_qty: active[0].stock_qty,
+      })
+    } else {
+      setPickerProduct(product)
+    }
   }
 
-  const navItems = [{ slug: '', name: '全部商品' }, { slug: 'new', name: '新品上市' }, ...categories]
-  const activeName = navItems.find(c => c.slug === activeSlug)?.name || heading
-  const categoryLink = (slug: string) => slug ? '/shop/' + slug : '/shop'
-  const categoryClass = (active: boolean) => 'flex min-h-[44px] items-center justify-center rounded-xl border px-3 py-2 text-center text-[15px] font-semibold leading-snug ' +
-    (active ? 'border-[#244E3D] bg-[#244E3D] text-white' : 'border-[#E1E5D9] bg-white text-[#273A32] hover:border-[#8DAA94]')
-  const viewTitle = searching ? '搜尋結果' : featured ? '人氣精選' : need ? needs.find(n => n.slug === need)?.name || heading : heading
-  const listedDate = activeSlug === 'new' && !searching
+  const changeSearch = (value: string) => {
+    setSearch(value)
+    setVisibleCount(REVEAL_BATCH * 2)
+    if (!value.trim()) { setResult(null); setSort(defaultSort) }
+    else if (!searching) setSort('relevance')
+  }
+  const clearSearch = () => changeSearch('')
+  const sorted = useMemo(() => sortShopProducts(products, sort), [products, sort])
+  const visible = sorted.slice(0, visibleCount)
+
+  const railItem = (active: boolean) =>
+    `block border-l-4 px-2 py-4 text-center text-sm leading-snug transition-colors ${
+      active
+        ? 'border-green-600 bg-white font-bold text-green-800'
+        : 'border-transparent text-gray-600 hover:bg-white/60'}`
 
   return (
-    <div className="min-h-screen bg-[#F7F5EE] pb-8">
-      <div className="sticky top-16 z-30 border-b border-[#E1E5D9] bg-[#F7F5EE]/95 backdrop-blur sm:top-20">
-        <div className="mx-auto max-w-6xl px-4 py-2.5">
-          <div className="relative flex items-center">
-            <svg className="pointer-events-none absolute left-4 h-5 w-5 text-[#526358]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z" />
-            </svg>
-            <input ref={inputRef} type="text" inputMode="search" maxLength={64} aria-label="搜尋商品" value={search}
+    <div className="min-h-screen bg-canvas">
+      {/* ── 置頂固定搜尋 ──────────────────────────────────── */}
+      {/* top-16 / sm:top-20 對齊 SiteHeader 的高度 */}
+      <div className="sticky top-16 z-30 border-b border-line bg-white sm:top-20">
+        <div className="mx-auto max-w-5xl px-4 py-3">
+          <label className="relative block">
+            <span className="sr-only">搜尋商品</span>
+            <input
+              type="search" maxLength={64}
+              value={search}
               onCompositionStart={() => setComposing(true)}
               onCompositionEnd={e => { setComposing(false); changeSearch(e.currentTarget.value) }}
               onChange={e => changeSearch(e.target.value)}
-              placeholder="搜尋商品名稱、成分"
-              className="h-12 w-full rounded-xl border border-[#B8C9BA] bg-white pl-11 pr-16 text-base text-[#273A32] focus:border-[#244E3D] focus:outline-none focus:ring-2 focus:ring-[#E6EFE8]" />
-            {search && <button type="button" aria-label="清除搜尋" onClick={() => { changeSearch(''); inputRef.current?.focus() }} className="absolute right-2 min-h-[40px] rounded-lg px-2 text-sm font-semibold text-[#244E3D]">清除</button>}
-          </div>
+              placeholder="搜尋商品名稱或成分關鍵字"
+              className="h-12 w-full rounded-full border-2 border-gray-200 pl-11 pr-4 text-base focus:border-green-500 focus:outline-none"
+            />
+            <svg className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400"
+              fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z" />
+            </svg>
+          </label>
         </div>
       </div>
 
-      {!searching && <GroupBuyStrip campaign={groupBuy} />}
+      {/* 團購：大橫幅換成細長條（開團中才出現），第一屏留給商品 */}
+      <GroupBuyStrip campaign={groupBuy} />
 
-      <div className="mx-auto max-w-6xl px-4 pt-4 sm:pt-6">
-        {!searching && (
-          <div className="mb-4 space-y-3">
-            <nav aria-label="商品分類" className="rounded-2xl border border-[#E1E5D9] bg-white p-3 sm:p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-lg font-bold text-[#273A32]">商品分類</h2>
-                <button type="button" aria-expanded={showCategories} aria-controls="shop-categories" onClick={() => setShowCategories(v => !v)} className="flex min-h-[44px] items-center gap-1 rounded-lg bg-[#E6EFE8] px-3 text-[15px] font-semibold text-[#244E3D] sm:hidden">
-                  {showCategories ? '收合分類' : '全部分類'} <span aria-hidden>{showCategories ? '⌃' : '⌄'}</span>
-                </button>
-              </div>
-              <p className="mb-2 text-[14px] text-[#526358] sm:hidden">目前：{activeName}</p>
-              <div id="shop-categories" className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6 big:grid-cols-1">
-                {navItems.map((cat, i) => (
-                  <Link key={cat.slug} href={categoryLink(cat.slug)} aria-current={activeSlug === cat.slug ? 'page' : undefined}
-                    onClick={() => { changeSearch(''); setShowCategories(false); setNeed(''); setFeatured(false) }}
-                    className={categoryClass(activeSlug === cat.slug) + (!showCategories && i > 3 && cat.slug !== activeSlug ? ' hidden sm:flex' : '')}>{cat.name}</Link>
+      <div className="mx-auto flex max-w-5xl">
+        {/* ── 左側分類欄 ─────────────────────────────────── */}
+        <nav ref={railRef} aria-label="商品分類"
+          className={`shop-rail sticky ${BELOW_SEARCH} w-[88px] flex-shrink-0 overflow-y-auto overscroll-contain bg-sage sm:w-28`}>
+          <Link href="/shop" data-active={activeSlug === ''} onClick={clearSearch} aria-current={activeSlug === '' ? 'page' : undefined} className={railItem(activeSlug === '')}>
+            全部商品
+          </Link>
+          <Link href="/shop/new" data-active={activeSlug === 'new'} onClick={clearSearch} aria-current={activeSlug === 'new' ? 'page' : undefined} className={railItem(activeSlug === 'new')}>
+            新品上市
+            <span className="mt-1 block text-[11px] font-bold leading-none text-red-600">NEW</span>
+          </Link>
+          {categories.map(cat => (
+            <Link key={cat.slug} href={`/shop/${cat.slug}`} data-active={activeSlug === cat.slug} onClick={clearSearch} aria-current={activeSlug === cat.slug ? 'page' : undefined}
+              className={railItem(activeSlug === cat.slug)}>
+              {cat.name}
+            </Link>
+          ))}
+          {/* 手機的 LINE 客服入口：浮鈕在這幾頁會蓋住商品的購物車按鈕，改放在分類欄最下面。
+              下方多留 mb-14：頁面還沒往下捲時，團購細長條把分類欄往下推，底部會被導覽列蓋住一截 */}
+          <a href="https://line.me/ti/p/yJdrshwviU" target="_blank" rel="noopener noreferrer"
+            className="mx-2 mb-14 mt-3 flex flex-col items-center gap-0.5 rounded-xl bg-[#00B900] px-1 py-2 text-[13px] font-bold text-white md:hidden">
+            <span aria-hidden className="text-lg leading-none">💬</span>LINE 客服
+          </a>
+          {/* 還有分類在下面：淡出＋提示，點一下往下捲 */}
+          {railMore && (
+            <button type="button" onClick={() => railRef.current?.scrollBy({ top: 240, behavior: 'smooth' })}
+              className="sticky bottom-0 block w-full bg-gradient-to-t from-sage via-sage to-sage/0 pb-2 pt-7 text-center text-[13px] font-bold text-green-800">
+              <span className="big:hidden">更多分類 ▼</span><span className="hidden whitespace-nowrap big:inline">更多 ▼</span>
+            </button>
+          )}
+        </nav>
+
+        {/* ── 右側商品列 ─────────────────────────────────── */}
+        <div className="min-w-0 flex-1 px-3 pb-4 sm:px-4">
+          <header className={`sticky ${BELOW_SEARCH} z-10 -mx-3 border-b border-line bg-canvas px-3 py-3 sm:-mx-4 sm:px-4`}>
+            <h1 className="flex flex-wrap items-baseline gap-x-2 text-lg font-bold text-gray-800 [overflow-wrap:anywhere] sm:text-xl">
+              {searching ? `搜尋「${search.trim()}」` : heading}
+              <span className="text-sm font-normal text-gray-500">
+                {loading ? '搜尋中…' : failed ? '搜尋失敗' : `共 ${products.length} 件`}
+              </span>
+            </h1>
+            {/* 分類說明只在電腦版顯示（仍在 HTML 裡給搜尋引擎）；手機把位置留給商品 */}
+            {!searching && subheading && (
+              <p className="mt-1 hidden text-[13px] leading-relaxed text-gray-500 sm:block">{subheading}</p>
+            )}
+            {/* 排序：台灣購物網站的標配，價格由低到高最常用 */}
+            {products.length > 1 && (
+              <div role="radiogroup" aria-label="排序" className="-mx-1 mt-2 flex gap-1.5 overflow-x-auto px-1 pb-0.5">
+                {(searching ? [{ key: 'relevance' as ShopSort, label: '最符合' }, ...SHOP_SORTS] : SHOP_SORTS).map(o => (
+                  <button key={o.key} type="button" role="radio" aria-checked={sort === o.key}
+                    onClick={() => { setSort(o.key); setVisibleCount(REVEAL_BATCH * 2); window.scrollTo(0, 0) }}
+                    className={`min-h-[36px] flex-1 whitespace-nowrap rounded-full border px-2.5 text-[14px] font-semibold transition-colors sm:flex-none sm:px-4 ${
+                      sort === o.key ? 'border-green-700 bg-green-700 text-white' : 'border-gray-300 bg-white text-gray-700'}`}>
+                    {o.key === 'price_asc' ? '價格↑' : o.key === 'price_desc' ? '價格↓' : o.label}
+                  </button>
                 ))}
               </div>
-            </nav>
-            {needs.length > 0 && (
-              <section className="rounded-2xl border border-[#E1E5D9] bg-white p-3 sm:p-4" aria-label="依日常保養需求">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
-                  <h2 className="text-lg font-bold text-[#273A32]">依保養需求找商品</h2>
-                  {needs.length > 4 && <button type="button" onClick={() => setShowNeeds(v => !v)} aria-expanded={showNeeds} className="min-h-[40px] px-2 text-[15px] font-semibold text-[#244E3D]">{showNeeds ? '收合' : '更多需求'}</button>}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {needs.filter((n, i) => showNeeds || i < 4 || n.slug === need).map(n => (
-                    <button key={n.slug} type="button" aria-pressed={need === n.slug} onClick={() => chooseNeed(need === n.slug ? '' : n.slug)} className={'min-h-[44px] rounded-xl border px-3 py-2 text-[15px] font-semibold ' + (need === n.slug ? 'border-[#244E3D] bg-[#E6EFE8] text-[#244E3D]' : 'border-[#E1E5D9] text-[#273A32] hover:bg-[#F7F5EE]')}>{n.name}</button>
-                  ))}
-                </div>
-              </section>
             )}
-            {activeSlug === '' && popular.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#D8CCB4] bg-[#F1E6D0] px-3 py-2.5 sm:px-4">
-                <div className="min-w-0"><h2 className="text-[17px] font-bold text-[#66481F]">人氣精選</h2><p className="text-[13px] text-[#66481F]">依實際銷量，挑出目前有貨的好物</p></div>
-                <button type="button" aria-pressed={featured} onClick={() => chooseFeatured(!featured)} className="min-h-[44px] shrink-0 rounded-xl border border-[#B7A17A] bg-white px-3 text-[15px] font-bold text-[#66481F]">{featured ? '看全部商品' : '看看精選 →'}</button>
-              </div>
+            {searching && (
+              <button onClick={clearSearch} className="mt-1 text-sm font-semibold text-green-700 underline">
+                清除搜尋，回到{heading}
+              </button>
             )}
-          </div>
-        )}
-
-        <section aria-label={viewTitle} className="min-w-0 scroll-mt-[136px] sm:scroll-mt-[152px]">
-          <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
-              <h1 className="text-xl font-bold leading-snug text-[#273A32] [overflow-wrap:anywhere] sm:text-2xl">{viewTitle}</h1>
-              <p className="mt-1 text-sm text-[#526358]" aria-live="polite">{loading ? '正在找商品…' : failed ? '搜尋暫時無法完成' : '共 ' + sorted.length + ' 件商品'}{searching && <span className="ml-1 [overflow-wrap:anywhere]">・「{term}」</span>}</p>
-            </div>
-            {need && !searching && <button type="button" onClick={() => chooseNeed('')} className="min-h-[44px] text-sm font-semibold text-[#244E3D] underline">清除需求</button>}
           </header>
-          {!loading && !failed && sorted.length > 0 && (
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <label className="flex min-w-0 items-center gap-2 text-sm font-semibold text-[#526358]">
-                <span>排序</span>
-                <select value={effectiveSort} onChange={e => { setSort(e.target.value as ShopSort); setVisibleCount(PAGE_SIZE) }} className="min-h-[44px] max-w-full rounded-xl border border-[#E1E5D9] bg-white px-2 text-[15px] font-semibold text-[#273A32]">
-                  {searching && <option value="relevance">最符合</option>}
-                  {SHOP_SORTS.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
-                </select>
-              </label>
-              <div role="group" aria-label="商品顯示方式" className="flex shrink-0 rounded-xl border border-[#E1E5D9] bg-white p-0.5">
-                <button type="button" aria-pressed={layout === 'grid'} onClick={() => setLayout('grid')} className={'min-h-[40px] rounded-lg px-2.5 text-sm font-semibold ' + (layout === 'grid' ? 'bg-[#E6EFE8] text-[#244E3D]' : 'text-[#526358]')}>圖卡</button>
-                <button type="button" aria-pressed={layout === 'list'} onClick={() => setLayout('list')} className={'min-h-[40px] rounded-lg px-2.5 text-sm font-semibold ' + (layout === 'list' ? 'bg-[#E6EFE8] text-[#244E3D]' : 'text-[#526358]')}>清單</button>
-              </div>
+
+          {loading ? <p role="status" className="mt-3 rounded-xl border border-line bg-white p-5 text-center text-sm text-[#526358]">正在找商品…</p> : failed ? (
+            <div role="alert" className="mt-3 rounded-xl border border-line bg-white p-4 text-center">
+              <p className="text-sm text-[#526358]">搜尋暫時無法完成。</p>
+              <button type="button" onClick={() => setRetry(n => n + 1)} className="mt-2 min-h-[44px] rounded-xl bg-[#244E3D] px-3 font-semibold text-white">重新搜尋</button>
             </div>
-          )}
-          {loading ? <div role="status" className="rounded-2xl border border-[#E1E5D9] bg-white p-6 text-center text-[#526358]">正在搜尋商品，請稍候…</div> : failed ? (
-            <div role="alert" className="rounded-2xl border border-[#E1E5D9] bg-white p-6 text-center text-[#273A32]">
-              <p className="font-semibold">搜尋暫時無法完成，請再試一次。</p>
-              <button type="button" onClick={() => setRetry(n => n + 1)} className="mt-3 min-h-[44px] rounded-xl bg-[#244E3D] px-5 text-white">重新搜尋</button>
-            </div>
-          ) : sorted.length === 0 ? (
-            <div className="rounded-2xl border border-[#E1E5D9] bg-white p-6 text-center">
-              <p className="text-lg font-bold text-[#273A32]">{searching ? '沒有找到相關商品' : '目前沒有商品'}</p>
-              <p className="mt-2 text-sm leading-relaxed text-[#526358]">{searching ? '可以試試較短的名稱，或詢問 LINE 客服。' : '歡迎看看其他分類。'}</p>
-              <div className="mt-4 flex flex-wrap justify-center gap-2">
-                {searching ? <button onClick={() => changeSearch('')} className="min-h-[44px] rounded-xl border border-[#B8C9BA] px-4 font-semibold text-[#244E3D]">清除搜尋</button> : <Link href="/shop" className="flex min-h-[44px] items-center rounded-xl border border-[#B8C9BA] px-4 font-semibold text-[#244E3D]">看全部商品</Link>}
-                <a href="https://line.me/ti/p/yJdrshwviU" target="_blank" rel="noopener noreferrer" className="flex min-h-[44px] items-center rounded-xl bg-[#244E3D] px-4 font-semibold text-white">LINE 客服</a>
-              </div>
+          ) : products.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-4 sm:p-8 text-center">
+              <p className="text-gray-600">
+                {searching ? `找不到「${search.trim()}」相關的商品` : activeSlug === 'new' ? '最近還沒有新上架的商品' : '這個分類還沒有上架商品'}
+              </p>
+              {searching ? (
+                <button onClick={clearSearch} className="mt-3 font-semibold text-green-700 underline">
+                  清除搜尋
+                </button>
+              ) : (
+                <Link href="/shop" className="mt-3 inline-block font-semibold text-green-700 underline">
+                  看全部商品
+                </Link>
+              )}
             </div>
           ) : (
             <>
-              <div className={layout === 'grid' ? 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 big:grid-cols-1' : 'grid grid-cols-1 gap-3 lg:grid-cols-2 big:grid-cols-1'}>
-                {visible.map(p => layout === 'grid' ? <ProductCard key={p.id} product={p} onAddToCart={add} showListedDate={listedDate} /> : <ProductRow key={p.id} product={p} onAddToCart={add} showListedDate={listedDate} />)}
+              <div className="space-y-3 pt-3">
+                {visible.map(p => (
+                  <ProductRow key={p.id} product={p} onAddToCart={handleAddToCart} showListedDate={activeSlug === 'new' && !searching} />
+                ))}
               </div>
               <div ref={sentinelRef} aria-hidden className="h-px" />
-              {visibleCount < sorted.length && <button type="button" onClick={() => setVisibleCount(n => n + PAGE_SIZE)} className="mx-auto mt-4 flex min-h-[44px] items-center justify-center rounded-xl border border-[#B8C9BA] bg-white px-5 font-semibold text-[#244E3D]">顯示更多商品</button>}
+              {visibleCount < products.length && (
+                <p className="mt-5 text-center text-sm text-gray-500">往下捲看更多…</p>
+              )}
             </>
           )}
-        </section>
-        <a href="https://line.me/ti/p/yJdrshwviU" target="_blank" rel="noopener noreferrer" className="mx-auto mt-6 flex min-h-[44px] items-center justify-center rounded-xl border border-[#B8C9BA] bg-white text-[15px] font-semibold text-[#244E3D] sm:max-w-[240px]">需要協助？LINE 客服</a>
+        </div>
       </div>
-      {pickerProduct && <VariantPicker product={{ ...pickerProduct, product_slug: pickerProduct.slug } as any} onClose={() => setPickerProduct(null)} />}
+
+      {pickerProduct && (
+        // VariantPicker 要的欄位叫 product_slug，商品資料裡是 slug。
+        // 不轉的話加進購物車的品項會缺 slug，購物車那一列就連到
+        // /products/undefined。
+        <VariantPicker
+          product={{ ...pickerProduct, product_slug: pickerProduct.slug } as any}
+          onClose={() => setPickerProduct(null)}
+        />
+      )}
     </div>
   )
 }

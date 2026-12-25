@@ -76,7 +76,7 @@ export default async function ShopCategoryPage({ params }: { params: { slug: str
         categories={categories}
         activeSlug={slug}
         initialProducts={products as any}
-        heading={category.name}
+        heading={`${category.emoji} ${category.name}`}
         subheading={category.description}
       />
     </>

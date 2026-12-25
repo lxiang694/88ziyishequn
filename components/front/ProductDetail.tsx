@@ -21,7 +21,7 @@ import SectionTabs, { type TabItem } from './SectionTabs'
 import { detailOffer, isGiftVariant } from '@/lib/productPricing'
 import ProductDescription from './ProductDescription'
 import { legacyToDescription, splitSections } from '@/lib/productSections'
-import { variantDeals } from '@/lib/variantDeals'
+import VariantOptions from './VariantOptions'
 import { splitIntroLead, hyphenTokens } from '@/lib/introLead'
 import { Stars } from './StarRating'
 
@@ -129,7 +129,7 @@ export default function ProductDetail({ product, relatedArticles = [], recommend
     multiVariant ? null : (firstAvailable || activeVariants[0] || null)
   )
   const [qty, setQty] = useState(1)
-  const [expandedImage, setExpandedImage] = useState<number | null>(null)
+  const [zoomImage, setZoomImage] = useState<string | null>(null)
   // 規格面板：cart＝選好後加入購物車、buy＝選好後去結帳、choose＝只是選／換規格
   const [sheet, setSheet] = useState<null | 'cart' | 'buy' | 'choose'>(null)
   const offer = detailOffer(product)
@@ -138,9 +138,6 @@ export default function ProductDetail({ product, relatedArticles = [], recommend
     : offer.availableCount ? '價格依規格確認' : '暫無可購買規格'
   const variantPrice = (v: Variant, n = 1) => isGiftVariant(v) ? '免費贈送' : formatPrice(v.sale_price * n)
   const anyInStock = activeVariants.some(v => v.stock_qty > 0)
-  // 規格卡：2～4 種用兩欄大卡，超過 4 種用小按鈕；每瓶多少、省多少（lib/variantDeals.ts）
-  const useCards = activeVariants.length >= 2 && activeVariants.length <= 4
-  const deals = variantDeals(activeVariants.filter(v => v.stock_qty > 0 && v.sale_price > 0))
 
   // 規格圖片接在相簿後面：客人可以直接滑著看各種顏色、尺寸；選了規格就滑到那一張
   const allImages = [
@@ -266,99 +263,27 @@ export default function ProductDetail({ product, relatedArticles = [], recommend
             </div>
           )}
 
-          {product.product_variants?.length > 0 && (
-            <div id="variant-picker" className="mb-5 scroll-mt-24">
+          {activeVariants.length > 0 && (
+            <div id="variant-picker" className="mb-4 scroll-mt-24">
               <div className="mb-2 flex flex-wrap items-baseline justify-between gap-1">
                 <p className="text-[16px] font-bold text-[#244E3D]">選擇規格</p>
-                {!selectedVariant && multiVariant && <span className="text-[13px] font-semibold text-[#8C601F]">請先選擇需要的規格</span>}
+                {!selectedVariant && multiVariant && <span className="text-[13px] font-semibold text-[#8C601F]">請先選擇規格</span>}
               </div>
-              {/*
-                規格選擇。2～4 種：兩欄大卡（名稱、價格、每瓶多少、省多少），選中的綠框＋✓，
-                一眼看出選了哪個、買多划算。超過 4 種（顏色、尺寸多的）卡片會太長，
-                改用原本的小按鈕。只有 1 種時不用選，直接顯示那一種。
-              */}
-              {useCards ? (
-                <div className="grid min-w-0 grid-cols-2 gap-2 max-[350px]:grid-cols-1 big:grid-cols-1">
-                  {activeVariants.map(v => {
-                    const oos = v.stock_qty <= 0
-                    const sel = selectedVariant?.id === v.id
-                    const deal = deals.get(v.id)
-                    return (
-                      <button key={v.id} type="button" onClick={() => { if (!oos) { setSelectedVariant(v); setQty(1) } }} disabled={oos}
-                        aria-pressed={sel}
-                        className={`relative flex min-w-0 flex-col rounded-2xl border-2 p-3 text-left transition-colors ${
-                          sel ? 'border-[#244E3D] bg-[#E6EFE8]'
-                            : oos ? 'cursor-not-allowed border-gray-100 bg-gray-50 opacity-60'
-                            : 'border-[#E1E5D9] bg-white hover:border-[#244E3D]'}`}>
-                        {deal && deal.save > 0 && !oos && (
-                          // 大字體時字變寬，角標會壓到規格名 → 改成放在規格名上方
-                          <span className="mb-1.5 self-start rounded-md bg-[#F7EBD5] px-2 py-0.5 text-[12px] font-bold text-[#77511A]">省 {formatPrice(deal.save)}</span>
-                        )}
-                        <span className="flex min-w-0 flex-col items-start gap-2">
-                          {v.image_url && (
-                            <span className="relative h-16 w-full overflow-hidden rounded-lg bg-white">
-                              <Image src={v.image_url} alt="" fill className="object-contain" sizes="160px" />
-                            </span>
-                          )}
-                          <span className={`min-w-0 break-words text-[15px] font-bold leading-snug ${sel ? 'text-[#244E3D]' : 'text-gray-800'}`}>
-                            {sel && <span className="mr-1 inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#244E3D] align-[-2px] text-[10px] text-white">✓</span>}
-                            {v.variant_name}
-                          </span>
-                        </span>
-                        <span className={`mt-1.5 text-[20px] font-bold tabular-nums ${sel ? 'text-[#244E3D]' : 'text-gray-900'}`}>{variantPrice(v)}</span>
-                        {oos
-                          ? <span className="text-[13px] font-bold text-red-500">已售完</span>
-                          : deal && <span className={`text-[13px] ${sel ? 'text-[#244E3D]' : 'text-gray-500'}`}>每{deal.unit} {formatPrice(deal.perUnit)}</span>}
-                      </button>
-                    )
-                  })}
-                </div>
-              ) : (
-              <div className="flex flex-wrap gap-2">
-                {product.product_variants.filter(v => v.is_active).map(v => {
-                  const oos = v.stock_qty <= 0
-                  const sel = selectedVariant?.id === v.id
-                  return (
-                    <button key={v.id} onClick={() => { if (!oos) { setSelectedVariant(v); setQty(1) } }}
-                      disabled={oos}
-                      className={`inline-flex min-w-0 max-w-full flex-wrap items-center gap-y-1 px-3 py-2.5 rounded-xl border-2 font-semibold text-sm transition-all ${v.image_url ? 'pl-1.5' : ''}
-                        ${sel ? 'border-[#244E3D] bg-[#E6EFE8] text-[#244E3D]'
-                          : oos ? 'border-gray-100 text-gray-300 bg-gray-50 cursor-not-allowed'
-                          : 'border-gray-200 text-gray-700 hover:border-green-400 hover:bg-green-50/50'}`}>
-                      {v.image_url && (
-                        <span className="relative mr-2 h-9 w-9 flex-shrink-0 overflow-hidden rounded-lg bg-white">
-                          <Image src={v.image_url} alt="" fill className={`object-contain ${oos ? 'opacity-40' : ''}`} sizes="36px" />
-                        </span>
-                      )}
-                      <span className="min-w-0 break-words">{v.variant_name}</span>
-                      {/* 多種規格時每顆按鈕直接寫價格，比較時不用一個一個點 */}
-                      {multiVariant && !oos && <span className={`ml-1.5 font-bold ${sel ? 'text-[#244E3D]' : 'text-gray-500'}`}>{variantPrice(v)}</span>}
-                      {oos && <span className="ml-1 text-red-400 font-normal">(售完)</span>}
-                    </button>
-                  )
-                })}
-              </div>
-              )}
-              {selectedVariant?.image_url && (
-                <div className="mt-3 rounded-xl border border-[#D7E2D9] bg-white p-3">
-                  <button type="button" aria-expanded={expandedImage === selectedVariant.id} onClick={() => setExpandedImage(expandedImage === selectedVariant.id ? null : selectedVariant.id)}
-                    className="flex w-full min-w-0 items-center gap-3 text-left">
-                    <span className="relative h-[72px] w-[72px] shrink-0 overflow-hidden rounded-lg bg-[#F7F5EE]"><Image src={selectedVariant.image_url} alt={selectedVariant.variant_name} fill sizes="72px" className="object-contain" /></span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-xs text-[#526358]">已選規格</span>
-                      <span className="block break-words text-[15px] font-bold text-[#244E3D]">{selectedVariant.variant_name}</span>
-                      <span className="mt-1 block text-[13px] font-semibold text-[#244E3D] underline">{expandedImage === selectedVariant.id ? '收起規格圖片' : '展開規格圖片'}</span>
-                    </span>
-                    <span aria-hidden className="text-lg text-[#244E3D]">{expandedImage === selectedVariant.id ? '−' : '+'}</span>
-                  </button>
-                  {expandedImage === selectedVariant.id && <div className="relative mt-3 aspect-square w-full rounded-lg bg-white"><Image src={selectedVariant.image_url} alt={`${selectedVariant.variant_name} 規格詳情`} fill sizes="(max-width: 768px) 100vw, 460px" className="object-contain" /></div>}
-                </div>
-              )}
+              <VariantOptions variants={activeVariants} selectedId={selectedVariant?.id}
+                onSelect={v => { if (v.stock_qty > 0) { setSelectedVariant(v); setQty(1) } }} />
               {selectedVariant && (
-                <p className="text-[13px] text-[#526358] mt-2 flex items-center gap-1">
-                  <span className={`w-2 h-2 rounded-full ${inStock ? 'bg-green-500' : 'bg-red-400'}`} />
-                  {inStock ? `庫存 ${selectedVariant.stock_qty} 件` : '此規格已售完'}
-                </p>
+                <div className="mt-1 flex min-w-0 flex-wrap items-center justify-between gap-x-2">
+                  <p className="flex items-center gap-1.5 text-[13px] text-[#526358]">
+                    <span className={`h-2 w-2 shrink-0 rounded-full ${inStock ? 'bg-green-500' : 'bg-red-400'}`} />
+                    {inStock ? `庫存 ${selectedVariant.stock_qty} 件` : '此規格已售完'}
+                  </p>
+                  {selectedVariant.image_url && (
+                    <button type="button" onClick={() => setZoomImage(selectedVariant.image_url || null)} className="inline-flex min-h-[44px] items-center gap-1 text-[14px] font-semibold text-[#244E3D] underline underline-offset-2">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4" aria-hidden><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M7.5 10.5h6M10.5 7.5v6" strokeLinecap="round"/></svg>
+                      放大規格圖片
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -468,6 +393,13 @@ export default function ProductDetail({ product, relatedArticles = [], recommend
       />
 
       {/* 底部固定購買列的墊片在 FrontShell（頁尾下面），這裡不再墊，否則頁尾上方會空一大段 */}
+
+      {zoomImage && (
+        <button type="button" onClick={() => setZoomImage(null)} aria-label="關閉放大圖片" className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 p-4">
+          <span className="relative h-full max-h-[80vh] w-full max-w-lg"><Image src={zoomImage} alt={selectedVariant?.variant_name || product.product_name} fill sizes="100vw" className="object-contain" /></span>
+          <span aria-hidden className="absolute right-4 top-4 flex h-12 w-12 items-center justify-center rounded-full bg-white text-2xl text-[#273A32]">×</span>
+        </button>
+      )}
 
       {sheet && (
         <VariantPicker

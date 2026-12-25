@@ -72,7 +72,7 @@ export async function fetchShopProducts(slug: string, limit = 200) {
   let query = supabaseAdmin
     .from('products')
     .select(`id, product_name, slug, short_intro, cover_image_url, created_at,
-      product_variants(${vcols}), product_category_relations(health_categories(id, name, slug))` as any)
+      product_variants(${vcols})` as any)
     .eq('is_published', true)
     .limit(newest ? NEW_ARRIVALS_LIMIT : limit)
   if (newest) query = query.order('created_at', { ascending: false }).order('id', { ascending: false })
