@@ -7,6 +7,7 @@ import { useCart } from './CartContext'
 import VariantPicker from './VariantPicker'
 import HomeHero from './HomeHero'
 import { HOME_SECTIONS, productSection } from '@/lib/homeSections'
+import { selectHomePopular } from '@/lib/homeTrending'
 import type { HealthCategory } from '@/lib/types'
 import type { HomeEvent } from '@/lib/homeEvent'
 import { bannerLink, type HomeBanner } from '@/lib/homeBanner'
@@ -209,7 +210,8 @@ export default function HomeClient({ initialProducts, initialTotal, categories, 
     }
   }
 
-  const hotProducts = products.slice(0, 8)
+  // 合併首屏及熱銷兩列：近期訂單推薦優先、其餘依既有銷量補位，避免重複曝光。
+  const hotProducts = selectHomePopular(products, hero?.ids || [])
 
   // 商品卡的實作在 components/front/ProductCard.tsx，賣場分類頁共用同一份。
   // 抄一份過去的話，價格顯示、售完遮罩、規格數這些規則遲早會各走各的。
@@ -223,19 +225,16 @@ export default function HomeClient({ initialProducts, initialTotal, categories, 
   )
 
   return (
-    <div className="min-h-screen bg-canvas">
+    <div className="min-h-screen bg-[#F7F5EE] text-[#273A32]">
 
-      <HomeHero products={initialProducts} hero={hero} groupBuy={groupBuy} onAddToCart={handleAddToCart as any} onShop={() => isDefaultView ? scrollToId(hotProducts.length ? 'sec-hot' : 'home-product-search') : scrollToProducts()} />
+      <HomeHero groupBuy={groupBuy} onShop={() => isDefaultView ? scrollToId(hotProducts.length ? 'sec-hot' : 'home-product-search') : scrollToProducts()} />
 
       <div className="max-w-5xl mx-auto px-4">
 
-        {/* ─── 每月團購入口：放在搜尋框上方、跟著頁面捲走（不黏在頂端） ─── */}
-        <GroupBuyBanner campaign={groupBuy} />
-
         {/* ─── STICKY SEARCH ─── */}
-        <div id="home-product-search" className="sticky top-16 sm:top-20 z-30 -mx-4 px-4 pt-3 bg-canvas/95 backdrop-blur scroll-mt-20">
+        <div id="home-product-search" className="sticky top-16 sm:top-20 z-30 -mx-4 px-4 pt-3 bg-[#F7F5EE]/95 backdrop-blur scroll-mt-20">
           <div className="relative">
-            <svg className="absolute left-4 top-1/2 -translate-y-1/2 w-6 h-6 text-green-600 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="absolute left-4 top-1/2 -translate-y-1/2 w-6 h-6 text-[#244E3D] pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
             <input
@@ -245,12 +244,12 @@ export default function HomeClient({ initialProducts, initialTotal, categories, 
               onKeyDown={e=>{if(e.key==='Enter'&&!composing.current){e.preventDefault();handleSearch(e.currentTarget.value,'typed',true);e.currentTarget.blur()}}}
               value={search}
               onChange={e => handleSearch(e.target.value)}
-              placeholder="搜尋商品：維生素C、魚油、葉黃素..."
-              className="w-full pl-12 pr-11 py-3.5 text-base sm:text-lg border-2 border-green-200 focus:border-green-500 focus:outline-none rounded-2xl transition-colors bg-white shadow-sm"
+              placeholder="搜尋商品、成分或關鍵字"
+              className="w-full pl-12 pr-11 py-3.5 text-base sm:text-lg border border-[#B8C9BA] focus:border-[#244E3D] focus:outline-none focus:ring-2 focus:ring-[#C8D7CA] rounded-xl transition-colors bg-white shadow-sm"
             />
             {search && (
-              <button onClick={() => handleSearch('')}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-600 hover:text-gray-800 text-2xl leading-none">×</button>
+              <button type="button" aria-label="清除搜尋" onClick={() => handleSearch('')}
+                className="absolute right-1 top-1/2 -translate-y-1/2 h-11 w-11 text-[#526358] hover:text-[#244E3D] text-2xl leading-none">×</button>
             )}
           </div>
           {search.trim()&&!loading&&!failed&&products.length>0&&<div className="flex gap-2 overflow-x-auto pt-2" aria-label="商品建議">{products.slice(0,4).map(p=><Link key={p.id} href={'/products/'+p.slug} className="shrink-0 truncate max-w-[75%] text-green-800 underline">{p.product_name}</Link>)}</div>}
@@ -260,12 +259,12 @@ export default function HomeClient({ initialProducts, initialTotal, categories, 
               <span className="t-meta flex-shrink-0 font-semibold">{tags===HOT_TAGS?'推薦':'熱門'}</span>
               {tags.map(t => (
                 <button key={t} onClick={() => handleSearch(t,'hot')}
-                  className={`chip ${search === t ? 'bg-green-700 text-white font-bold' : 'bg-white text-gray-700 border border-gray-300 hover:text-green-700 hover:border-green-400'}`}>
+                  className={`chip ${search === t ? 'bg-[#244E3D] text-white font-bold' : 'bg-white text-[#405B4C] border border-[#D3DED1] hover:text-[#244E3D] hover:border-[#8DAA94]'}`}>
                   {t}
                 </button>
               ))}
             </div>
-            <div className="pointer-events-none absolute right-0 top-0 bottom-3 w-10 bg-gradient-to-l from-canvas to-transparent" aria-hidden />
+            <div className="pointer-events-none absolute right-0 top-0 bottom-3 w-10 bg-gradient-to-l from-[#F7F5EE] to-transparent" aria-hidden />
           </div>
           <div className="-mx-4 border-b border-gray-100" />
         </div>
@@ -277,22 +276,22 @@ export default function HomeClient({ initialProducts, initialTotal, categories, 
 
         {!search && !selectedCat && (
         <>
-        {/* ─── 本週熱銷 RAIL ─── */}
+        {/* ─── 人氣商品 ─── */}
         {hotProducts.length > 0 && (
-          <section id="sec-hot" className="pt-7 scroll-mt-56">
+          <section id="sec-hot" className="pt-3 scroll-mt-48">
             <div className="flex items-center justify-between mb-3.5">
-              <h2 className="t-section-title">🔥 本週熱銷</h2>
-              <span className="t-price-note">最多人購買</span>
+              <h2 className="text-xl font-bold text-[#244E3D] sm:text-2xl">人氣商品</h2>
+              <Link href="/shop" className="inline-flex min-h-[44px] items-center text-[14px] font-semibold text-[#405B4C] underline underline-offset-4">全部商品 →</Link>
             </div>
             {/* 格狀呈現：不需左右滑動，避免使用者發現不了後面還有商品 */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
-              {(showAllHot ? hotProducts : hotProducts.slice(0, HOT_PREVIEW)).map((p, idx) => renderProductCard(p, idx))}
+              {(showAllHot ? hotProducts : hotProducts.slice(0, HOT_PREVIEW)).map(p => renderProductCard(p))}
             </div>
             {hotProducts.length > HOT_PREVIEW && (
               <div className="text-center mt-5">
                 <button onClick={() => setShowAllHot(s => !s)}
-                  className="inline-flex items-center gap-1.5 border-2 border-green-600 text-green-700 font-bold px-6 py-2.5 min-h-[48px] rounded-xl hover:bg-green-50 transition-colors">
-                  {showAllHot ? '收合' : `查看全部 ${hotProducts.length} 件熱銷`}
+                  className="inline-flex items-center gap-1.5 border border-[#B8C9BA] text-[#244E3D] font-bold px-6 py-2.5 min-h-[48px] rounded-xl hover:bg-[#E6EFE8] transition-colors">
+                  {showAllHot ? '收合' : '查看更多人氣商品'}
                   <svg className={`w-4 h-4 transition-transform ${showAllHot ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 9l-7 7-7-7" />
                   </svg>
@@ -301,6 +300,9 @@ export default function HomeClient({ initialProducts, initialTotal, categories, 
             )}
           </section>
         )}
+
+        {/* 團購大圖保留，開團時首屏已有快速入口；搜尋與人氣商品優先。 */}
+        <GroupBuyBanner campaign={groupBuy} />
 
         {/*
           ─── 線下活動 ───
@@ -393,16 +395,16 @@ export default function HomeClient({ initialProducts, initialTotal, categories, 
           return (
             <section key={sec.key} id={'sec-' + sec.key} className="pt-7 scroll-mt-56">
               <div className="flex items-center justify-between mb-3.5">
-                <h2 className="t-section-title">{sec.emoji} {sec.label}</h2>
-                <span className="text-gray-500 text-sm font-medium bg-gray-100 px-3 py-1 rounded-full">共 {items.length} 件</span>
+                <h2 className="text-xl font-bold text-[#244E3D]">{sec.label}</h2>
+                <span className="text-[#526358] text-sm font-medium">共 {items.length} 件</span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
-                {shown.map(renderProductCard)}
+                {shown.map(p => renderProductCard(p))}
               </div>
               {items.length > SECTION_PREVIEW && (
                 <div className="text-center mt-5">
                   <button onClick={() => setExpandedSections(s => ({ ...s, [sec.key]: !expanded }))}
-                    className="inline-flex items-center gap-1.5 border-2 border-green-600 text-green-700 font-bold px-6 py-2.5 rounded-xl hover:bg-green-50 transition-colors">
+                    className="inline-flex items-center gap-1.5 border border-[#B8C9BA] text-[#244E3D] font-bold px-6 py-2.5 rounded-xl hover:bg-[#E6EFE8] transition-colors">
                     {expanded ? '收合' : `查看全部 ${items.length} 件`}
                     <svg className={`w-4 h-4 transition-transform ${expanded ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 9l-7 7-7-7" />
@@ -423,7 +425,7 @@ export default function HomeClient({ initialProducts, initialTotal, categories, 
             <h2 className="text-xl sm:text-2xl font-bold text-gray-800">
               {search ? '搜尋結果' : selectedCat ? categories.find(c => c.slug === selectedCat)?.name : '88自醫社群團購商品'}
             </h2>
-            <span className="text-gray-500 text-sm sm:text-base font-medium bg-gray-100 px-3 py-1 rounded-full">
+            <span className="text-[#526358] text-sm sm:text-base font-medium">
               {loading ? '搜尋中...' : `共 ${isDefaultView ? mainProducts.length : total} 件`}
             </span>
           </div>
@@ -437,7 +439,7 @@ export default function HomeClient({ initialProducts, initialTotal, categories, 
           ) : (
             <>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
-                {mainProducts.slice(0, visibleCount).map(renderProductCard)}
+                {mainProducts.slice(0, visibleCount).map(p => renderProductCard(p))}
 
                 {/* Loading skeleton */}
                 {loading && products.length === 0 && [...Array(8)].map((_, i) => (

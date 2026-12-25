@@ -17,9 +17,9 @@ export default function GroupBuyStrip({ campaign }: { campaign: CampaignTeaser |
   const h = Math.floor(ms / 3600_000)
   const left = h >= 24 ? `剩 ${Math.floor(h / 24)} 天` : h >= 1 ? `剩 ${h} 小時` : '即將截單'
   return (
-    <Link href="/group-buy" className="flex items-center justify-center gap-2 bg-[#214e39] px-4 py-2 text-[14px] font-semibold text-white">
-      <span className="truncate">🔥 每月團購開團中・{left}</span>
-      <span className="flex-shrink-0 rounded-full bg-amber-300 px-2.5 py-0.5 text-[13px] font-bold text-amber-950">看看 →</span>
+    <Link href="/group-buy" className="flex items-center justify-center gap-2 bg-[#244E3D] px-4 py-2 text-[14px] font-semibold text-white">
+      <span className="truncate">每月團購開團中・{left}</span>
+      <span className="flex-shrink-0 rounded-full bg-[#E8C68D] px-2.5 py-0.5 text-[13px] font-bold text-[#51391E]">查看 →</span>
     </Link>
   )
 }

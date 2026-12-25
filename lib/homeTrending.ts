@@ -42,3 +42,15 @@ export function pickTrending<P extends { id: number; cover_image_url: string | n
   const label = recentIds.length >= Math.min(n, ids.length) && ids.length > 0 ? '最近大家都在買' : '大家都在買'
   return { ids, label }
 }
+
+/** 首頁只留一組人氣商品。近期推薦優先、累計銷量補位，售完不推薦。 */
+export function selectHomePopular<P extends { id: number; product_variants: { is_active: boolean; stock_qty: number }[] }>(
+  products: P[], recentIds: number[], limit = 8,
+): P[] {
+  const eligible = products.filter(p => p.product_variants.some(v => v.is_active && v.stock_qty > 0))
+  const byId = new Map(eligible.map(p => [p.id, p]))
+  return [...new Set([...recentIds, ...eligible.map(p => p.id)])]
+    .map(id => byId.get(id))
+    .filter((p): p is P => p !== undefined)
+    .slice(0, limit)
+}

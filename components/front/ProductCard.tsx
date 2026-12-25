@@ -1,26 +1,6 @@
 'use client'
 
-/**
- * 商品卡 —— 首頁的方格版面。
- *
- * 高度是這張卡最重要的設計約束。改版前一張卡約 480px，在手機上一屏
- * 只看得到一列多一點，要找東西得一直捲。現在約 330px，省下來的是：
- *
- *   • 「查看詳情」那顆全寬按鈕（約 52px）—— 圖片與標題本來就是連到
- *     商品頁的連結，再放一顆按鈕做同一件事，只是把每張卡撐高一截
- *   • 「共 N 種規格」與「已有 N 人購買」併成一行（約 38px）
- *   • 標題從最多三行收成兩行（約 36px），字級維持 17px 不縮，
- *     只把行高從 1.625 改成 leading-snug
- *   • 分類標籤整條拿掉（約 26px）
- *
- * 分類標籤（免疫力提升、體重管理…）是刻意移除的，不是漏掉：那是
- * 健康訴求分類，給文章推薦與自測結果用的，客人在賣場逛的時候看的是
- * 商品分類，兩套標籤混在同一張卡上只會讓人更難掃。
- *
- * 價格、庫存、規格數的判斷跟賣場的橫列（ProductRow）走同一組
- * lib/productPricing 的函式 —— 版面有兩種，那幾個數字只能有一套。
- */
-
+/** 商品卡與賣場共用價格及庫存判斷；手機保持兩欄、清楚可讀。 */
 import Image from 'next/image'
 import Link from 'next/link'
 import { formatPrice } from '@/lib/utils'
@@ -56,24 +36,24 @@ export default function ProductCard({ product, rank, onAddToCart }: Props) {
   // 規格數與銷量併成一行（原本各佔一行）。兩個都沒有就整行不出現。
   // 銷量放前面：窄螢幕這行會被截斷，先保住比較能推一把的那個資訊。
   const meta = [
-    sales >= 5 ? `🔥 ${sales} 人買過` : '',
+    sales >= 5 ? `${sales} 人買過` : '',
     variantCount > 1 ? `${variantCount} 種規格` : '',
   ].filter(Boolean).join('・')
 
   return (
-    <div className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-sm transition-shadow duration-200 hover:shadow-lg">
+    <div className="group flex flex-col overflow-hidden min-w-0 rounded-2xl border border-[#E1E5D9] bg-white shadow-[0_2px_6px_rgba(39,58,50,0.04)] transition-shadow duration-200 hover:shadow-md">
       <Link href={`/products/${product.slug}`} className="relative block">
-        <div className="relative aspect-square overflow-hidden bg-paper">
+        <div className="relative aspect-square overflow-hidden bg-[#FBFAF6]">
           {product.cover_image_url ? (
             <Image src={product.cover_image_url} alt={product.product_name} fill
-              className="object-cover transition-transform duration-300 group-hover:scale-105"
+              className="object-contain p-2 transition-transform duration-300 motion-safe:group-hover:scale-[1.03]"
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw" />
           ) : (
             <div className="flex h-full w-full items-center justify-center text-5xl text-gray-200">💊</div>
           )}
           {/* 純裝飾角標：熱銷名次 */}
           {rank !== undefined && rank < 3 && (
-            <span className="absolute left-2 top-2 rounded-md bg-red-600 px-2 py-0.5 t-badge-deco font-bold text-white">
+            <span className="absolute left-2 top-2 rounded-md bg-[#F1E6D0] px-2 py-1 text-[12px] font-semibold text-[#66481F]">
               熱銷 {rank + 1}
             </span>
           )}
@@ -89,7 +69,7 @@ export default function ProductCard({ product, rank, onAddToCart }: Props) {
         <Link href={`/products/${product.slug}`}>
           {/* leading-snug 覆寫 t-product-title 的 1.625 行高：字級維持 17px
               不縮，但兩行只佔 47px（原本三行 83px） */}
-          <h3 className="t-product-title leading-snug line-clamp-2 group-hover:text-green-700">
+          <h3 className="min-h-[2.7em] text-[17px] font-bold leading-snug text-[#273A32] line-clamp-2 [overflow-wrap:anywhere] group-hover:text-[#244E3D]">
             {product.product_name}
           </h3>
         </Link>
@@ -109,25 +89,26 @@ export default function ProductCard({ product, rank, onAddToCart }: Props) {
             報錯價比卡片高一點嚴重得多，所以維持兩行。 */}
         <div className="mt-auto pt-2.5">
           {minPrice !== null ? (
-            <div className="t-price whitespace-nowrap">
+            <div className="text-[19px] font-bold leading-snug tabular-nums text-[#244E3D] [overflow-wrap:anywhere] sm:text-xl">
               {formatPrice(minPrice)}
               {isMulti && <span className="ml-0.5 text-[13px] font-normal text-gray-500">起</span>}
             </div>
           ) : (
-            <div className="text-sm text-gray-400">暫無價格</div>
+            <div className="text-[14px] font-semibold text-[#526358]">價格請見詳情</div>
           )}
 
-          <button
-            onClick={() => onAddToCart(product)}
-            disabled={!inStock}
-            className="btn-card mt-2"
-          >
-            {!inStock ? '已售完' : isMulti ? '選擇規格' : '加入購物車'}
-          </button>
+          {minPrice === null && inStock ? (
+            <Link href={`/products/${product.slug}`} className="mt-2 flex min-h-[48px] items-center justify-center rounded-xl border border-[#B8C9BA] px-2 text-center text-[15px] font-bold text-[#244E3D] hover:bg-[#E6EFE8]">查看詳情</Link>
+          ) : (
+            <button type="button" onClick={() => onAddToCart(product)} disabled={!inStock}
+              className="mt-2 flex w-full min-h-[48px] items-center justify-center rounded-xl bg-[#244E3D] px-2 py-2.5 text-center text-[15px] font-bold text-white transition-colors hover:bg-[#193B2D] active:bg-[#193B2D] disabled:bg-[#EDF0EC] disabled:text-[#526358]">
+              {!inStock ? '已售完' : isMulti ? '選擇規格' : '加入購物車'}
+            </button>
+          )}
         </div>
 
         {meta && (
-          <p className="mt-1.5 truncate text-[12px] leading-tight text-gray-500">{meta}</p>
+          <p className="mt-2 text-[13px] leading-snug text-[#526358] [overflow-wrap:anywhere]">{meta}</p>
         )}
       </div>
     </div>

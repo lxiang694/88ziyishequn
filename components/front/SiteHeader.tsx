@@ -40,13 +40,13 @@ export default function SiteHeader() {
   }
 
   return (
-    <header className="fixed inset-x-0 top-0 z-40 bg-[#fffefa] text-[#1d503d] shadow-[0_2px_10px_rgba(29,80,61,0.08)]">
+    <header className="fixed inset-x-0 top-0 z-40 bg-[#FFFDF7] text-[#244E3D] shadow-[0_2px_10px_rgba(29,80,61,0.08)]">
       <div className={`mx-auto flex max-w-5xl items-center justify-between gap-1 px-3 sm:gap-3 sm:px-4 motion-safe:transition-[height] motion-safe:duration-200 ${compact ? 'h-[52px] sm:h-16' : 'h-[60px] sm:h-20'}`}>
 
         <div className="flex min-w-0 items-center gap-1 sm:gap-2">
         {!isHome && (
           <button type="button" onClick={goBack} aria-label="回上一頁"
-            className="-ml-2 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-[#1d503d] transition-colors hover:bg-green-50 active:bg-green-100">
+            className="-ml-2 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-[#244E3D] transition-colors hover:bg-green-50 active:bg-green-100">
             <svg className="h-7 w-7" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
             </svg>
@@ -59,8 +59,8 @@ export default function SiteHeader() {
             className={`shrink-0 motion-safe:transition-all ${compact ? 'h-7 w-7 sm:h-9 sm:w-9' : 'h-8 w-8 sm:h-11 sm:w-11'}`}>
             <defs>
               <linearGradient id="logoGrad" x1="0" y1="0" x2="48" y2="48">
-                <stop offset="0" stopColor="#15803d"/>
-                <stop offset="1" stopColor="#16a34a"/>
+                <stop offset="0" stopColor="#244E3D"/>
+                <stop offset="1" stopColor="#3E7155"/>
               </linearGradient>
             </defs>
             <rect width="48" height="48" rx="14" fill="url(#logoGrad)"/>
@@ -73,30 +73,30 @@ export default function SiteHeader() {
             {/* Leaf vein */}
             <path
               d="M34 13 L 19 28"
-              stroke="#15803d"
+              stroke="#244E3D"
               strokeWidth="1.6"
               strokeLinecap="round"
               opacity="0.45"
             />
             {/* Small accent dot for premium feel */}
-            <circle cx="36" cy="34" r="2.5" fill="#fbbf24"/>
+            <circle cx="36" cy="34" r="2.5" fill="#C89343"/>
           </svg>
           {/* 字體調大、或螢幕窄於 340px（舊款小手機）時藏起品牌字，只留綠色圖示：
               留給會員、購物車按鈕，不再被蓋住或被截成「健康…」 */}
           <span className="min-w-0 leading-tight big:hidden max-[340px]:hidden">
-            <span className="block truncate text-lg min-[380px]:text-xl font-bold tracking-wide text-[#1d503d]">健康優選</span>
-            <span className="hidden sm:block mt-1 text-[11px] tracking-widest text-[#62745e]">88 社群精選</span>
+            <span className="block truncate text-lg min-[380px]:text-xl font-bold tracking-wide text-[#244E3D]">健康優選</span>
+            <span className="hidden sm:block mt-1 text-[11px] tracking-widest text-[#62745e]">88 自醫社群</span>
           </span>
         </Link>
         </div>
 
         {/* Nav */}
         <nav aria-label="會員與購物車"
-          className="flex shrink-0 items-center gap-1 sm:gap-3 [&>div>button]:min-w-[44px] [&>div>button]:justify-center [&>div>button]:rounded-full [&>div>button]:border-0 [&>div>button]:bg-transparent [&>div>button]:px-1.5 [&>div>button]:py-1 [&>div>button]:text-[#1d503d] [&>div>button:hover]:bg-green-50 [&>div>button>svg:first-child]:h-6 [&>div>button>svg:first-child]:w-6">
+          className="flex shrink-0 items-center gap-1 sm:gap-3 [&>div>button]:min-w-[44px] [&>div>button]:justify-center [&>div>button]:rounded-full [&>div>button]:border-0 [&>div>button]:bg-transparent [&>div>button]:px-1.5 [&>div>button]:py-1 [&>div>button]:text-[#244E3D] [&>div>button:hover]:bg-green-50 [&>div>button>svg:first-child]:h-6 [&>div>button>svg:first-child]:w-6">
           <UserMenu />
 
           <Link href="/cart"
-            className="relative flex items-center gap-1.5 rounded-full bg-[#eaf5ed] px-3 py-2 text-base font-bold text-[#1d503d] transition-colors hover:bg-green-100 sm:px-5"
+            className="relative flex items-center gap-1.5 rounded-full bg-[#E6EFE8] px-3 py-2 text-base font-bold text-[#244E3D] transition-colors hover:bg-green-100 sm:px-5"
             style={{ minHeight: '44px' }}
           >
             <svg className="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -104,7 +104,7 @@ export default function SiteHeader() {
             </svg>
             <span className="whitespace-nowrap">購物車</span>
             {totalItems > 0 && (
-              <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#c74316] px-1 text-[13px] font-bold leading-none text-white ring-2 ring-[#fffefa]">
+              <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#A66E2B] px-1 text-[13px] font-bold leading-none text-white ring-2 ring-[#FFFDF7]">
                 {totalItems > 99 ? '99+' : totalItems}
               </span>
             )}

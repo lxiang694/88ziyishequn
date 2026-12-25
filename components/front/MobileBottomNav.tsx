@@ -39,26 +39,26 @@ export default function MobileBottomNav() {
       （購物車、結帳頁的底部列、LINE 按鈕都是用 60px + 安全區定位，剛好對齊）
     */
     <nav aria-label="主要選單"
-      className={`fixed inset-x-0 bottom-0 z-40 bottom-skirt border-t border-gray-200/80 bg-white/95 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur md:hidden ${inputFocused ? 'hidden' : ''}`}
+      className={`fixed inset-x-0 bottom-0 z-40 bottom-skirt border-t border-gray-200/80 bg-[#FFFDF7]/95 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur md:hidden ${inputFocused ? 'hidden' : ''}`}
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
       <ul className="mx-auto flex h-[60px] max-w-5xl items-stretch">
         {items.map(it => (
           <li key={it.href} className="flex-1">
             <Link href={it.href} aria-current={it.active ? 'page' : undefined}
-              className={`flex h-full flex-col items-center justify-center gap-0.5 transition-colors active:bg-gray-50 ${it.active ? 'text-green-700' : 'text-gray-500'}`}>
+              className={`flex h-full flex-col items-center justify-center gap-0.5 transition-colors active:bg-gray-50 ${it.active ? 'text-[#244E3D]' : 'text-[#526358]'}`}>
               {/* 目前所在的頁面：圖示後面一塊淡綠色膠囊 */}
-              <span className={`relative flex h-7 w-12 items-center justify-center rounded-full transition-colors ${it.active ? 'bg-green-100' : ''}`}>
+              <span className={`relative flex h-7 w-12 items-center justify-center rounded-full transition-colors ${it.active ? 'bg-[#E6EFE8]' : ''}`}>
                 <svg className="h-[22px] w-[22px] flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={it.active ? 2.4 : 2} viewBox="0 0 24 24" aria-hidden>
                   {it.icon}
                 </svg>
                 {!!it.badge && (
-                  <span className="absolute -top-1 right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-bold leading-none text-white ring-2 ring-white">
+                  <span className="absolute -top-1 right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#A66E2B] px-1 text-[11px] font-bold leading-none text-white ring-2 ring-white">
                     {it.badge > 9 ? '9+' : it.badge}
                   </span>
                 )}
               </span>
               {/* 字體調大時「商品分類」會擠成兩行、超出導覽列，換成短的「分類」 */}
-              <span className={`whitespace-nowrap text-[12px] leading-none ${it.active ? 'font-bold' : 'font-semibold'}`}>
+              <span className={`whitespace-nowrap text-[13px] leading-none ${it.active ? 'font-bold' : 'font-semibold'}`}>
                 {it.short ? <><span className="big:hidden">{it.label}</span><span className="hidden big:inline">{it.short}</span></> : it.label}
               </span>
             </Link>

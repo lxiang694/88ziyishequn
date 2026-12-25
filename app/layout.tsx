@@ -10,16 +10,16 @@ export const viewport: Viewport = {
   // 讓網頁鋪滿到 iPhone 螢幕最底（Safari 收起工具列後的那一段也算進來），
   // 底部固定列才貼得到最底；各列已用 env(safe-area-inset-bottom) 讓開 home 橫條
   viewportFit: 'cover',
-  themeColor: '#15803d',
+  themeColor: '#244E3D',
 }
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: '健康優選 | 88自醫社群團購賣場',
+    default: '健康優選 | 88自醫社群・健康生活選物',
     template: '%s | 健康優選',
   },
-  description: '88自醫社群團購賣場嚴選台灣保健品，骨骼關節、心血管、腸胃、眼睛、睡眠、免疫力等各類保健品，7-11 門市取貨，免帳號直接下單。',
+  description: '88自醫社群健康生活選物，從日常營養補充到生活好物，分享挑選理由。7-11 取貨付款，免註冊下單。',
   keywords: ['保健品', '台灣保健品', '社群團購', '7-11取貨', '葉黃素', '魚油', '益生菌', '骨骼關節', '免疫力'],
   authors: [{ name: '健康優選' }],
   creator: '健康優選',
@@ -28,21 +28,21 @@ export const metadata: Metadata = {
     locale: 'zh_TW',
     url: SITE_URL,
     siteName: '健康優選',
-    title: '健康優選 | 88自醫社群團購賣場',
-    description: '88自醫社群團購賣場嚴選保健品，7-11 門市取貨，免帳號直接下單。',
+    title: '健康優選 | 88自醫社群・健康生活選物',
+    description: '從健康保養到生活好物，分享挑選理由，讓你買得明白。7-11 取貨付款，免註冊下單。',
     images: [
       {
         url: '/og-image.png',
         width: 1200,
         height: 630,
-        alt: '健康優選 | 88自醫社群團購賣場',
+        alt: '健康優選 | 88自醫社群・健康生活選物',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: '健康優選 | 88自醫社群團購賣場',
-    description: '88自醫社群團購賣場嚴選保健品，7-11 門市取貨，免帳號直接下單。',
+    title: '健康優選 | 88自醫社群・健康生活選物',
+    description: '從健康保養到生活好物，分享挑選理由，讓你買得明白。7-11 取貨付款，免註冊下單。',
   },
   robots: {
     index: true,
