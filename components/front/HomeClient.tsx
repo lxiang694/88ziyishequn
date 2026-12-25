@@ -17,7 +17,7 @@ import type { CampaignTeaser } from '@/lib/groupBuy/repo'
 
 interface Variant {
   id: number; variant_name: string; sale_price: number
-  original_price: number | null; stock_qty: number; sku_code: string | null; is_active: boolean
+  original_price: number | null; stock_qty: number; sku_code: string | null; is_active: boolean; image_url?: string | null
 }
 interface Product {
   id: number; product_name: string; slug: string; short_intro: string | null
@@ -183,7 +183,7 @@ export default function HomeClient({ initialProducts, initialTotal, categories, 
     if (active.length === 1) {
       addItem({
         product_id: product.id, product_name: product.product_name,
-        product_slug: product.slug, cover_image_url: product.cover_image_url,
+        product_slug: product.slug, cover_image_url: active[0].image_url || product.cover_image_url,
         variant_id: active[0].id, variant_name: active[0].variant_name,
         sku_code: active[0].sku_code, unit_price: active[0].sale_price,
         quantity: 1, stock_qty: active[0].stock_qty,
@@ -199,7 +199,7 @@ export default function HomeClient({ initialProducts, initialTotal, categories, 
     if (active.length === 1) {
       addItem({
         product_id: product.id, product_name: product.product_name,
-        product_slug: product.slug, cover_image_url: product.cover_image_url,
+        product_slug: product.slug, cover_image_url: active[0].image_url || product.cover_image_url,
         variant_id: active[0].id, variant_name: active[0].variant_name,
         sku_code: active[0].sku_code, unit_price: active[0].sale_price,
         quantity: 1, stock_qty: active[0].stock_qty,

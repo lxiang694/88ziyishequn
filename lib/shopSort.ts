@@ -7,22 +7,23 @@
  * 不管哪一種排序，售完的商品一律排到最後：賣很好但剛好售完的商品
  * 排在第一個，客人點了買不到，只會覺得白跑一趟。
  */
-import { lowestActivePrice, isInStock } from './productPricing'
+import { cardOffer, isInStock } from './productPricing'
 
-export type ShopSort = 'hot' | 'new' | 'price_asc' | 'price_desc'
+export type ShopSort = 'hot' | 'new' | 'price_asc' | 'price_desc' | 'relevance'
 
 export const SHOP_SORTS: { key: ShopSort; label: string }[] = [
   { key: 'hot', label: '熱銷' },
   { key: 'new', label: '最新' },
-  { key: 'price_asc', label: '價格↑' },
-  { key: 'price_desc', label: '價格↓' },
+  { key: 'price_asc', label: '價格由低到高' },
+  { key: 'price_desc', label: '價格由高到低' },
 ]
 
 interface Sortable { id: number; sales_count?: number; created_at?: string; product_variants?: any[] }
 
 export function sortShopProducts<P extends Sortable>(products: P[], sort: ShopSort): P[] {
   const time = (p: P) => (p.created_at ? new Date(p.created_at).getTime() : 0) || 0
-  const price = (p: P) => lowestActivePrice(p)
+  if (sort === 'relevance') return [...products]
+  const price = (p: P) => cardOffer(p).minPrice
   const cmp = (a: P, b: P): number => {
     switch (sort) {
       case 'new': return time(b) - time(a)
