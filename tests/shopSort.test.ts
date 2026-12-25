@@ -22,3 +22,10 @@ test('劃線原價：只用最便宜那個規格的原價，比售價高才顯�
   assert.equal(strikePrice({ product_variants: [v(360, 10, 360)] }), null)
   assert.equal(strikePrice({ product_variants: [v(360, 0, 450), v(500, 10, 600)] }), 600) // 售完的規格不算
 })
+
+test('價格排序只採用有庫存的售價；相關度保留伺服器順序', () => {
+  const a = { ...p(1, 100, 4, 1, 0), product_variants: [v(100, 0), v(800)] }
+  const b = p(2, 500, 9, 2)
+  assert.deepEqual(sortShopProducts([a, b], 'price_asc').map(x => x.id), [2, 1])
+  assert.deepEqual(sortShopProducts([a, b], 'relevance').map(x => x.id), [1, 2])
+})

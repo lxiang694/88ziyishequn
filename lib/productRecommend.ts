@@ -13,7 +13,7 @@
  * 一定排除：這件商品本身、買不到的（售完、沒有價格）。
  * 推一件按了加不進購物車的商品，比少推一件更糟。
  */
-import { isInStock, lowestActivePrice } from './productPricing'
+import { cardOffer, isInStock } from './productPricing'
 
 export interface RecSignals {
   /** 商品 id → 跟這件商品出現在同一張訂單的次數 */
@@ -45,7 +45,7 @@ export function rankRecommendations<P extends { id: number; product_variants?: a
   n = REC_COUNT,
 ): Recommendation<P>[] {
   const scored = candidates
-    .filter(p => p.id !== currentId && isInStock(p) && lowestActivePrice(p) !== null)
+    .filter(p => p.id !== currentId && isInStock(p) && cardOffer(p).minPrice !== null)
     .map(p => {
       const together = s.coBought.get(p.id) || 0
       const similar = s.sameShop.has(p.id) || s.sameHealth.has(p.id)

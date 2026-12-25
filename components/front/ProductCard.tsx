@@ -23,10 +23,14 @@ interface Props {
   product: CardProduct
   /** 熱銷名次，只有前三名會顯示角標；不傳就不顯示 */
   rank?: number
+  badge?: string | null
+  note?: string | null
+  showIntro?: boolean
+  showListedDate?: boolean
   onAddToCart: (product: CardProduct) => void
 }
 
-export default function ProductCard({ product, rank, onAddToCart }: Props) {
+export default function ProductCard({ product, rank, badge, note, showIntro, showListedDate, onAddToCart }: Props) {
   const { minPrice, giftOnly, giftAvailable, needsDetails, varies } = cardOffer(product)
   const inStock = isInStock(product)
   const isMulti = buyableVariants(product).length > 1
@@ -36,7 +40,7 @@ export default function ProductCard({ product, rank, onAddToCart }: Props) {
   // 規格數與銷量併成一行（原本各佔一行）。兩個都沒有就整行不出現。
   // 銷量放前面：窄螢幕這行會被截斷，先保住比較能推一把的那個資訊。
   const meta = [
-    sales >= 5 ? `${sales} 人買過` : '',
+    sales >= 5 ? `已售 ${sales} 件` : '',
     variantCount > 1 ? `${variantCount} 種規格` : '',
   ].filter(Boolean).join('・')
 
@@ -49,10 +53,10 @@ export default function ProductCard({ product, rank, onAddToCart }: Props) {
               className="object-contain p-2 transition-transform duration-300 motion-safe:group-hover:scale-[1.03]"
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw" />
           ) : (
-            <div className="flex h-full w-full items-center justify-center text-5xl text-gray-200">💊</div>
+            <div className="flex h-full w-full items-center justify-center text-sm text-[#526358]">商品圖片</div>
           )}
-          {/* 純裝飾角標：熱銷名次 */}
-          {rank !== undefined && rank < 3 && (
+          {badge && <span className="absolute left-2 top-2 max-w-[90%] rounded-md bg-[#F1E6D0] px-2 py-1 text-[12px] font-semibold text-[#66481F] [overflow-wrap:anywhere]">{badge}</span>}
+          {!badge && rank !== undefined && rank < 3 && (
             <span className="absolute left-2 top-2 rounded-md bg-[#F1E6D0] px-2 py-1 text-[12px] font-semibold text-[#66481F]">
               熱銷 {rank + 1}
             </span>
@@ -66,6 +70,8 @@ export default function ProductCard({ product, rank, onAddToCart }: Props) {
       </Link>
 
       <div className="flex flex-1 flex-col p-3">
+        {note && <p className="mb-1 text-[13px] font-semibold text-[#526358] [overflow-wrap:anywhere]">{note}</p>}
+        {showListedDate && product.created_at && <p className="mb-1 text-[13px] font-semibold text-[#526358]">{new Date(product.created_at).toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric' })} 上架</p>}
         <Link href={`/products/${product.slug}`}>
           {/* leading-snug 覆寫 t-product-title 的 1.625 行高：字級維持 17px
               不縮，但兩行只佔 47px（原本三行 83px） */}
@@ -77,7 +83,7 @@ export default function ProductCard({ product, rank, onAddToCart }: Props) {
         {/* 簡介只在桌機顯示。手機本來就藏著，這裡維持原樣，
             不要因為改版把桌機上原有的資訊也拿掉 */}
         {product.short_intro && (
-          <p className="mt-1 hidden text-[13px] leading-relaxed text-gray-500 line-clamp-2 sm:block">
+          <p className={`mt-1 text-[13px] leading-relaxed text-[#526358] line-clamp-2 ${showIntro ? '' : 'hidden sm:block'}`}>
             {product.short_intro}
           </p>
         )}
