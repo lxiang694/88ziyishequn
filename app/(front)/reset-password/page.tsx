@@ -12,24 +12,38 @@ export default function ResetPasswordPage() {
   const [showPwd, setShowPwd] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [ready, setReady] = useState(false)
+  const [checking, setChecking] = useState(true)
 
   useEffect(() => {
-    // After clicking email link, Supabase puts the recovery session in the URL
-    // The auth state change listener will pick it up
+    let active = true
+    // 保留原有驗證流程，若連結失效或等待過久，顯示重新申請的入口。
     const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN') {
+      if (active && (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN')) {
         setReady(true)
+        setChecking(false)
       }
     })
-    // Check if already in a recovery session
+    const timeout = window.setTimeout(() => {
+      if (active) setChecking(false)
+    }, 12000)
     supabase.auth.getSession().then(({ data }) => {
-      if (data.session) setReady(true)
+      if (active && data.session) setReady(true)
+    }).catch(() => {
+      // 無法取得登入狀態時，改為顯示重新申請提示。
+    }).finally(() => {
+      if (active) setChecking(false)
+      window.clearTimeout(timeout)
     })
-    return () => data.subscription.unsubscribe()
+    return () => {
+      active = false
+      window.clearTimeout(timeout)
+      data.subscription.unsubscribe()
+    }
   }, [])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!ready || submitting) return
     if (password.length < 6) { toast.error('密碼至少 6 個字元'); return }
     if (password !== confirmPwd) { toast.error('兩次密碼不一致'); return }
 
@@ -55,8 +69,18 @@ export default function ResetPasswordPage() {
 
         {!ready ? (
           <div className="bg-white rounded-3xl shadow-sm border border-gray-100 p-8 text-center">
-            <p className="text-gray-500">驗證中...</p>
-            <p className="text-[13px] text-gray-600 mt-2">如未自動跳轉，請從信件再次點擊重設連結</p>
+            {checking ? (
+              <div role="status">
+                <p className="text-gray-600">正在驗證重設連結…</p>
+                <p className="text-sm text-gray-600 mt-2">請稍候片刻</p>
+              </div>
+            ) : (
+              <div role="status">
+                <h2 className="text-lg font-bold text-[#244E3D]">無法驗證重設連結</h2>
+                <p className="mt-2 text-gray-600 leading-relaxed">連結可能已過期、使用過，或目前無法驗證。請重新申請並使用最新收到的郵件。</p>
+                <Link href="/forgot-password" className="btn-primary mt-5 w-full block">重新申請重設密碼</Link>
+              </div>
+            )}
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="bg-white rounded-3xl shadow-sm border border-gray-100 p-6 space-y-4">
