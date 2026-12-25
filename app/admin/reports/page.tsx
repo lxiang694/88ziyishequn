@@ -1,6 +1,7 @@
 'use client'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { formatPrice } from '@/lib/utils'
+import AdminIcon from '@/components/admin/AdminIcon'
 
 const DATE_RANGES = [
   { value: 'today', label: '今日' },
@@ -25,9 +26,12 @@ export default function ReportsPage() {
   const [dateRange, setDateRange] = useState('month')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
+  const [error, setError] = useState('')
+  const requestId = useRef(0)
 
   const fetchData = useCallback(async () => {
-    setLoading(true)
+    const id = ++requestId.current
+    setLoading(true); setError('')
     const params = new URLSearchParams({ dateRange })
     if (dateRange === 'custom' && startDate && endDate) {
       params.set('startDate', startDate)
@@ -36,14 +40,21 @@ export default function ReportsPage() {
     try {
       const res = await fetch('/api/admin/reports?' + params)
       const d = await res.json()
+      if (id !== requestId.current) return
       if (d.success) setData(d.data)
-      else if (res.status === 403) setData(null)
-    } catch {}
-    setLoading(false)
+      else { setData(null); setError(res.status === 403 ? '您沒有查看報表的權限' : '報表暫時無法取得，請重新查詢。') }
+    } catch { if (id === requestId.current) { setData(null); setError('網路連線失敗，請重新查詢。') } }
+    finally { if (id === requestId.current) setLoading(false) }
   }, [dateRange, startDate, endDate])
 
   useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get('dateRange')
+    if (requested && ['today','yesterday','3days','month'].includes(requested)) setDateRange(requested)
+  }, [])
+
+  useEffect(() => {
     if (dateRange !== 'custom') fetchData()
+    else { requestId.current++; setData(null); setError(''); setLoading(false) }
   }, [dateRange, fetchData])
 
   const totalOrders = data?.summary?.total_orders ?? 0
@@ -51,8 +62,8 @@ export default function ReportsPage() {
   const totalRevenue = data?.summary?.total_revenue ?? 0
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-6">
+    <div className="mx-auto max-w-[1320px]">
+      <div className="flex flex-wrap gap-2 items-center justify-between mb-6">
         <h1 className="text-2xl font-bold text-gray-800">銷售報表</h1>
         <p className="text-[13px] text-gray-600">※ 銷售總額不含已取消訂單</p>
       </div>
@@ -83,21 +94,20 @@ export default function ReportsPage() {
       ) : !data ? (
         <div className="py-20 text-center">
           <div className="text-4xl mb-4">🔒</div>
-          <p className="text-gray-500">您沒有查看報表的權限</p>
+          <p className="text-gray-500">{error || '請選擇日期後查詢'}</p>{error && <button onClick={fetchData} className="mt-3 border border-[#dfe8e2] rounded-xl bg-white px-4 py-2 font-semibold text-[#24664e]">重新查詢</button>}
         </div>
       ) : (
         <div className="space-y-6">
           {/* Summary cards */}
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {[
-              { icon: '📦', label: '訂單數', value: `${totalOrders} 筆`, color: 'bg-blue-50 text-blue-700 border-blue-100' },
-              { icon: '🛍️', label: '商品件數', value: `${totalItems} 件`, color: 'bg-purple-50 text-purple-700 border-purple-100' },
-              { icon: '💰', label: '銷售總額', value: formatPrice(totalRevenue), color: 'bg-green-50 text-green-700 border-green-100' },
+              { icon: 'orders', label: '訂單數', value: `${totalOrders} 筆`, color: 'bg-white text-[#203e32] border-[#dfe8e2]' },
+              { icon: 'bag', label: '商品件數', value: `${totalItems} 件`, color: 'bg-white text-[#203e32] border-[#dfe8e2]' },
+              { icon: 'money', label: '銷售總額', value: formatPrice(totalRevenue), color: 'bg-white text-[#203e32] border-[#dfe8e2]' },
             ].map(c => (
-              <div key={c.label} className={`card p-5 text-center border ${c.color}`}>
-                <div className="text-3xl mb-2">{c.icon}</div>
-                <div className="text-2xl font-bold">{c.value}</div>
-                <div className="text-sm mt-1 opacity-80">{c.label}</div>
+              <div key={c.label} className={`card p-4 text-left border min-w-0 ${c.color} ${c.label==='銷售總額'?'col-span-2 sm:col-span-1':''}`}>
+                <div className="flex items-center justify-between gap-2 text-sm font-semibold text-[#657b70] mb-2">{c.label}<span className="rounded-lg p-2 bg-[#e9f2ec] text-[#357156]"><AdminIcon name={c.icon} /></span></div>
+                <div className="text-xl sm:text-2xl font-bold break-words tabular-nums">{c.value}</div>
               </div>
             ))}
           </div>
@@ -107,12 +117,14 @@ export default function ReportsPage() {
             <div className="card p-5">
               <h2 className="font-bold text-gray-800 text-lg mb-4">訂單狀態統計</h2>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {data.status_stats.map((s: any) => (
-                  <div key={s.order_status} className="bg-gray-50 rounded-xl p-4 flex items-center justify-between">
-                    <span className={`status-badge ${STATUS_COLORS[s.order_status] || 'bg-gray-100 text-gray-600'}`}>{s.order_status}</span>
-                    <span className="text-2xl font-bold text-gray-800">{s.count}</span>
+                {data.status_stats.map((s: any) => {
+                  const total = data.status_stats.reduce((sum: number, row: any) => sum + Number(row.count || 0), 0)
+                  const percent = total ? Math.round(s.count / total * 100) : 0
+                  return <div key={s.order_status} className="bg-[#f5f8f5] rounded-xl p-3 min-w-0">
+                    <div className="flex flex-wrap items-center justify-between gap-1"><span className={`rounded-lg px-2 py-1 text-[13px] font-semibold ${STATUS_COLORS[s.order_status] || 'bg-gray-100 text-gray-600'}`}>{s.order_status}</span><span className="text-xl font-bold text-[#203e32] tabular-nums">{s.count}</span></div>
+                    <div className="mt-2 flex items-center gap-2"><div className="h-2 flex-1 bg-[#e2ebe4] rounded-full overflow-hidden" aria-label={percent+'%'}><div className="h-full bg-[#4f9473] rounded-full" style={{width:percent+'%'}} /></div><span className="text-[12px] text-[#657b70] tabular-nums">{percent}%</span></div>
                   </div>
-                ))}
+                })}
               </div>
             </div>
           )}
@@ -132,7 +144,7 @@ export default function ReportsPage() {
                         <td className="px-4 py-3 font-bold text-gray-600 text-base">#{i + 1}</td>
                         <td className="px-4 py-3 font-semibold text-gray-800">{p.product_name}</td>
                         <td className="px-4 py-3">
-                          <span className="bg-blue-50 text-blue-700 font-bold px-2 py-1 rounded-lg text-sm">{p.total_qty} 件</span>
+                          <div className="min-w-[72px]"><span className="text-[#2b6b50] font-bold text-sm tabular-nums">{p.total_qty} 件</span><div className="h-1.5 bg-[#e2ebe4] rounded-full overflow-hidden mt-1" aria-hidden="true"><div className="h-full bg-[#659e80] rounded-full" style={{width: Math.min(100, Math.max(0, p.total_qty / Math.max(1,data.product_stats[0].total_qty) * 100))+'%'}} /></div></div>
                         </td>
                         <td className="px-4 py-3 font-bold text-green-700">{formatPrice(p.total_revenue)}</td>
                       </tr>
@@ -207,3 +219,4 @@ export default function ReportsPage() {
     </div>
   )
 }
+

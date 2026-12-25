@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase'
 import { requireSuperAdmin } from '@/lib/adminMiddleware'
 import { getTWDateRange } from '@/lib/adminDateRange'
+import { overviewWindow } from '@/lib/adminOverview'
 
 export const runtime = 'nodejs'
 
@@ -31,6 +32,17 @@ export async function GET(req: NextRequest) {
     if (userById.size === before) break
   }
   const authUsers = Array.from(userById.values())
+
+  // 儀表板只需要彙總數字，不讀取或傳回會員的個人資料與訂單。
+  if (req.nextUrl.searchParams.get('summary') === '1') {
+    const w = overviewWindow()
+    const created = authUsers.map(u => Date.parse(u.created_at))
+    const n = (start: number, end: number) => created.filter(t => t >= start && t < end).length
+    return NextResponse.json({ success: true, data: { summary: {
+      total: authUsers.length, new_today: n(w.todayStart, w.now),
+      new_previous: n(w.yesterdayStart, w.previousCutoff), new_month: n(w.monthStart, w.now),
+    } } }, { headers: { 'Cache-Control': 'private, no-store' } })
+  }
 
   // 2. 取 user_profiles（姓名 / 手機等）
   const profileMap = new Map<string, any>()
@@ -107,3 +119,4 @@ export async function GET(req: NextRequest) {
     },
   })
 }
+

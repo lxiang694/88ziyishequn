@@ -67,8 +67,9 @@ export function listTWDays(startDate: string, endDate: string): string[] {
   const d = new Date(startDate + 'T00:00:00+08:00')
   const end = new Date(endDate + 'T00:00:00+08:00')
   while (d <= end) {
-    days.push(d.toISOString().slice(0, 10))
-    d.setDate(d.getDate() + 1)
+    days.push(toTWDate(d.toISOString()))
+    d.setUTCDate(d.getUTCDate() + 1)
   }
   return days
 }
+

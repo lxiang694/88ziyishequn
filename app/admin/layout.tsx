@@ -5,46 +5,12 @@ import { usePathname, useRouter } from 'next/navigation'
 import { Toaster } from 'react-hot-toast'
 import toast from 'react-hot-toast'
 import { ADMIN_LOGIN_PATH } from '@/lib/adminSessionPolicy'
+import { filterAdminGroups, activeAdminItem } from '@/lib/adminNavigation'
+import AdminIcon from '@/components/admin/AdminIcon'
 
 interface AdminInfo { id: number; name: string; role_key: string; role_name: string; permissions: string[] }
 
 const SEEN_KEY = 'audit_downloads_seen_at'
-
-const NAV = [
-  { href: '/admin/dashboard', label: '📊 儀表板', perms: [] },
-  { href: '/admin/quick-order', label: '⚡ 智慧訂單助手', perms: ['orders.create','all'] },
-  { href: '/admin/orders', label: '📦 訂單管理', perms: ['orders.view','orders.status','orders.status.ship','orders.edit','all'] },
-  { href: '/admin/myship', label: '🚚 賣貨便轉單', perms: ['orders.transfer','all'] },
-  { href: '/admin/myship/labels', label: '　└ 面單處理', perms: ['orders.transfer','all'] },
-  { href: '/admin/stores', label: '　└ 門市管理', perms: ['orders.transfer','all'] },
-  { href: '/admin/group-buy', label: '🧊 團購管理', perms: ['group_buy.manage','all'] },
-  { href: '/admin/products', label: '🛍️ 商品管理', perms: ['products.all','all'] },
-  { href: '/admin/products/categories', label: '　└ 批次指派分類', perms: ['products.all','all'] },
-  { href: '/admin/products/images', label: '　└ 圖片壓縮', perms: ['products.all','all'] },
-  { href: '/admin/reviews', label: '　└ 商品評價', perms: ['products.all','all'] },
-  { href: '/admin/categories', label: '🏷️ 健康分類', perms: ['products.all','categories.all','all'] },
-  { href: '/admin/articles', label: '📚 健康知識', perms: ['products.all','all'] },
-  { href: '/admin/nutrients', label: '　└ 營養素百科', perms: ['products.all','all'] },
-  // reports: super_admin + customer_service
-  { href: '/admin/reports', label: '📈 銷售報表', perms: ['all', 'orders.view'] },
-  { href: '/admin/funnel', label: '🔻 下單漏斗', perms: ['all', 'orders.view'] },
-  { href: '/admin/crm', label: '💚 客戶經營', perms: ['all', 'orders.view'] },
-  { href: '/admin/referrals', label: '　└ 好友推薦', perms: ['all', 'orders.view'] },
-  { href: '/admin/customers', label: '🔁 復購分析', perms: ['all', 'orders.view'] },
-  { href: '/admin/events', label: '📅 社群活動', perms: ['all', 'events.view'] },
-  { href: '/admin/popups', label: '💬 前台彈窗', perms: ['all', 'site_popup.manage'] },
-  { href: '/admin/home-banner', label: '🖼️ 首頁橫幅', perms: ['all', 'site_popup.manage'] },
-  { href: '/admin/members', label: '👤 會員管理', perms: ['all'] },
-  { href: '/admin/traffic', label: '📡 流量監控', perms: ['all'] },
-  { href: '/admin/search-insights', label: '🔎 搜尋分析', perms: ['all'] },
-  { href: '/admin/audit', label: '🛡️ 稽核日誌', perms: ['all'] },
-  { href: '/admin/users', label: '👥 帳號管理', perms: ['all'] },
-]
-
-function hasAccess(perms: string[], required: string[]) {
-  if (!required.length) return true
-  return perms.includes('all') || required.some(p => perms.includes(p))
-}
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
@@ -53,6 +19,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [checked, setChecked] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [downloadAlerts, setDownloadAlerts] = useState(0)
+  const [navQuery, setNavQuery] = useState('')
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({ '商品與知識': true, '客戶與行銷': true, '系統設定': true })
+  const searchRef = useRef<HTMLInputElement>(null)
+  const menuButton = useRef<HTMLButtonElement>(null)
   const isLoginPage = pathname === '/admin/login'
 
   const [sessionError, setSessionError] = useState(false)
@@ -138,6 +108,23 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     return () => window.removeEventListener('audit-seen', h)
   }, [])
 
+  useEffect(() => {
+    setSidebarOpen(false)
+    setNavQuery('')
+  }, [pathname])
+
+  useEffect(() => {
+    if (!sidebarOpen) return
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSidebarOpen(false)
+        menuButton.current?.focus()
+      }
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [sidebarOpen])
+
   if (isLoginPage) return <>{children}<Toaster position="top-center" /></>
   if (!checked) return (
     <div className="min-h-screen bg-gray-100 flex items-center justify-center">
@@ -155,7 +142,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   )
   if (!admin) return null
 
-  const visibleNav = NAV.filter(item => hasAccess(admin.permissions, item.perms))
+  const groups = filterAdminGroups(admin.permissions)
+  const active = activeAdminItem(pathname, groups.flatMap(g => g.items))
+  const filteredGroups = filterAdminGroups(admin.permissions, navQuery)
+  const closeMenu = () => { setSidebarOpen(false); setNavQuery('') }
+  const openSearch = () => {
+    setSidebarOpen(true)
+    window.setTimeout(() => searchRef.current?.focus(), 30)
+  }
 
   const handleLogout = async () => {
     if (loggingOut.current) return
@@ -181,60 +175,67 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }
 
   return (
-    <div className="min-h-screen bg-gray-100 flex font-sans">
-      {/* Sidebar */}
-      <aside className={`fixed inset-y-0 left-0 z-40 w-60 bg-gray-900 text-white flex flex-col transition-transform duration-200 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0 lg:static lg:flex`}>
-        <div className="p-5 border-b border-gray-700 flex items-center gap-3">
-          <div className="w-9 h-9 bg-green-500 rounded-xl flex items-center justify-center font-bold text-lg flex-shrink-0">健</div>
-          <div>
-            <p className="font-bold text-sm leading-tight">健康優選後台</p>
-            <p className="text-gray-600 text-[13px] mt-0.5">管理系統</p>
+    <div className="min-h-screen flex font-sans bg-[#f3f6f4] text-[#233c34]">
+      {sidebarOpen && <button type="button" aria-label="關閉導覽" className="fixed inset-0 bg-[#132920]/45 z-40 lg:hidden" onClick={closeMenu} />}
+      <aside id="admin-navigation" aria-label="後台功能導覽" className={`fixed inset-y-0 left-0 z-50 w-[min(86vw,310px)] lg:w-[254px] bg-white border-r border-[#e1e8e3] flex-col lg:sticky lg:top-0 lg:h-screen lg:h-[100dvh] lg:shrink-0 ${sidebarOpen ? 'flex' : 'hidden lg:flex'}`}>
+        <div className="px-5 py-5 flex items-center gap-3">
+          <Link href="/admin/dashboard" onClick={closeMenu} className="flex min-w-0 flex-1 items-center gap-3">
+            <div className="w-10 h-10 shrink-0 rounded-xl bg-[#24664e] text-white flex items-center justify-center font-bold text-lg">健</div>
+            <div className="min-w-0"><p className="font-bold text-[17px] leading-tight text-[#203e32]">健康優選</p><p className="text-[13px] text-[#667c71] mt-1">營運管理</p></div>
+          </Link>
+          <button onClick={closeMenu} aria-label="關閉選單" className="lg:hidden p-2 rounded-lg hover:bg-gray-100"><AdminIcon name="close" /></button>
+        </div>
+        <div className="px-4 pb-3">
+          <div className="flex items-center gap-2 bg-[#f4f7f5] border border-[#dfe8e2] rounded-xl px-3">
+            <AdminIcon name="search" className="h-5 w-5 shrink-0 text-[#658073]" />
+            <input ref={searchRef} aria-label="搜尋後台功能" type="search" placeholder="搜尋功能" value={navQuery} onChange={e => setNavQuery(e.target.value)}
+              className="w-full min-w-0 bg-transparent py-2.5 text-[15px] outline-none text-[#203e32]" />
           </div>
         </div>
-        <nav className="flex-1 p-3 space-y-0.5 overflow-y-auto">
-          {visibleNav.map(item => (
-            <Link key={item.href} href={item.href} onClick={() => setSidebarOpen(false)}
-              className={`flex items-center px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${pathname.startsWith(item.href) ? 'bg-green-600 text-white' : 'text-gray-300 hover:bg-gray-800 hover:text-white'}`}>
-              <span className="flex-1">{item.label}</span>
-              {item.href === '/admin/audit' && downloadAlerts > 0 && (
-                <span className="ml-2 min-w-5 h-5 px-1.5 flex items-center justify-center bg-red-500 text-white text-[13px] font-bold rounded-full">
-                  {downloadAlerts > 99 ? '99+' : downloadAlerts}
-                </span>
-              )}
-            </Link>
-          ))}
+        <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 pb-4">
+          {filteredGroups.length === 0 && <p className="p-4 text-sm text-gray-500">沒有符合的功能</p>}
+          {filteredGroups.map(group => {
+            const hasActive = group.items.some(i => i.href === active?.href)
+            const expanded = !!navQuery.trim() || hasActive || !collapsed[group.title]
+            return (
+              <section key={group.title} className="mb-3">
+                <button type="button" aria-expanded={expanded} disabled={!!navQuery.trim() || hasActive}
+                  onClick={() => setCollapsed(c => ({ ...c, [group.title]: !c[group.title] }))}
+                  className="w-full flex items-center justify-between px-3 py-2 text-[13px] font-semibold text-[#72877c]">
+                  {group.title}<AdminIcon name="down" className={`h-4 w-4 transition-transform ${expanded ? '' : '-rotate-90'}`} />
+                </button>
+                {expanded && <div className="space-y-0.5">
+                  {group.items.map(item => {
+                    const selected = active?.href === item.href
+                    return <Link key={item.href} href={item.href} onClick={closeMenu} aria-current={selected ? 'page' : undefined}
+                      className={`min-h-[44px] flex items-center gap-3 rounded-lg px-3 py-2 text-[14px] transition-colors ${selected ? 'bg-[#e5f0e9] font-bold text-[#245f48]' : 'text-[#4a6055] font-medium hover:bg-[#f0f5f1]'}`}>
+                        <AdminIcon name={item.icon} className="h-5 w-5 shrink-0" />
+                        <span className="flex-1 min-w-0">{item.label}</span>
+                        {item.href === '/admin/audit' && downloadAlerts > 0 && <span className="min-w-5 px-1.5 rounded-full bg-red-100 text-red-700 text-[12px] font-bold text-center">{downloadAlerts > 99 ? '99+' : downloadAlerts}</span>}
+                        {selected && <span className="h-1.5 w-1.5 rounded-full bg-[#24664e] shrink-0" />}
+                      </Link>
+                  })}
+                </div>}
+              </section>
+            )
+          })}
         </nav>
-        <div className="p-4 border-t border-gray-700">
-          <p className="text-white font-bold text-sm">{admin.name}</p>
-          <p className="text-gray-600 text-[13px] mt-0.5 mb-3">{roleLabel[admin.role_key] || admin.role_key}</p>
-          <button onClick={handleLogout} className="text-gray-600 hover:text-red-400 text-sm transition-colors flex items-center gap-1.5">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-            </svg>
-            登出
-          </button>
+        <div className="border-t border-[#e1e8e3] px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] flex items-center gap-3">
+          <div className="flex shrink-0 h-10 w-10 items-center justify-center rounded-full bg-[#e5f0e9] font-semibold text-[#24664e]">{admin.name?.slice(0, 1) || '管'}</div>
+          <div className="min-w-0 flex-1"><p className="text-sm font-bold truncate">{admin.name}</p><p className="text-[12px] text-[#657a70] truncate">{roleLabel[admin.role_key] || admin.role_key}</p></div>
+          <button onClick={handleLogout} aria-label="登出" title="登出" className="p-2.5 rounded-lg text-[#52695e] hover:bg-red-50 hover:text-red-700"><AdminIcon name="logout" /></button>
         </div>
       </aside>
 
-      {sidebarOpen && <div className="fixed inset-0 bg-black/50 z-30 lg:hidden" onClick={() => setSidebarOpen(false)} />}
-
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <header className="bg-white shadow-sm px-4 py-3 flex items-center sticky top-0 z-20 gap-3">
-          <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 rounded-lg hover:bg-gray-100" aria-label="選單">
-            <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-          </button>
-          <span className="text-gray-500 text-sm font-medium hidden sm:block">
-            {visibleNav.find(n => pathname.startsWith(n.href))?.label?.replace(/^[^\s]+ /, '') || '後台'}
-          </span>
-          <div className="ml-auto flex items-center gap-3">
-            <span className="hidden md:flex items-center gap-1.5 text-[13px] text-gray-600">
-              <span className="w-2 h-2 rounded-full bg-green-400 inline-block"></span>
-              {admin.name}
-            </span>
-            <Link href="/" target="_blank" className="text-sm text-green-700 hover:text-green-800 font-semibold hover:underline">
-              前往前台 →
+      <div className="flex-1 flex flex-col min-w-0">
+        <header className="sticky top-0 z-20 bg-white border-b border-[#e1e8e3] px-3 sm:px-6 min-h-[60px] flex items-center gap-3">
+          <button ref={menuButton} onClick={() => setSidebarOpen(true)} aria-label="開啟功能選單" aria-controls="admin-navigation" aria-expanded={sidebarOpen} className="lg:hidden h-10 w-10 flex items-center justify-center rounded-xl border border-[#dae5dd] hover:bg-[#f4f7f5]"><AdminIcon name="menu" /></button>
+          <span className="min-w-0 truncate text-[15px] font-bold text-[#29483a]">{active?.label || '後台'}</span>
+          <div className="ml-auto flex items-center gap-2 sm:gap-4 shrink-0">
+            <button aria-label="搜尋後台功能" onClick={openSearch} className="flex h-10 w-10 lg:hidden items-center justify-center rounded-xl text-[#52695e] hover:bg-[#f0f5f1]"><AdminIcon name="search" /></button>
+            <button onClick={openSearch} className="hidden lg:flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-[#52695e] hover:bg-[#f0f5f1]"><AdminIcon name="search" />搜尋功能</button>
+            <Link href="/" target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 px-2 py-2 text-sm font-semibold text-[#24664e] hover:underline">
+              前往前台 <AdminIcon name="external" className="h-4 w-4" />
             </Link>
           </div>
         </header>
@@ -242,10 +243,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           網路連線不穩，已保留目前畫面。
           <button className="underline font-semibold" onClick={() => retrySession.current()}>重新連線</button>
         </div>}
-        <main className="flex-1 p-4 md:p-6 overflow-auto">{children}</main>
+        <main className="flex-1 min-w-0 p-4 md:p-6">{children}</main>
       </div>
       <Toaster position="top-center" toastOptions={{ duration: 3000, style: { fontSize: '15px', fontWeight: '600' } }} />
     </div>
   )
 }
-
