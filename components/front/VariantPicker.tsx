@@ -102,7 +102,7 @@ export default function VariantPicker({ product, onClose, onAdded, preselect = t
 
       {/* Drawer - slides up from bottom on mobile, centered modal on desktop */}
       <div className="relative bottom-skirt flex max-h-[92dvh] min-h-0 flex-col bg-white rounded-t-2xl shadow-2xl
-                      md:max-w-lg md:w-full md:rounded-2xl animate-slide-up"
+                      md:max-w-lg md:w-full md:rounded-2xl md:after:hidden animate-slide-up"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
 
         {/* Handle bar (mobile) */}
