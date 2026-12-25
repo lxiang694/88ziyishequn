@@ -2,16 +2,26 @@ import {NextRequest,NextResponse} from 'next/server'
 import {requireSuperAdmin} from '@/lib/adminMiddleware'
 import {supabaseAdmin as db} from '@/lib/supabase'
 import {norm,safe} from '@/lib/storeSearch'
+import {previousPeriod,validPeriod,summaryOf,dayRows,type SearchRow} from '@/lib/searchInsightsView'
 const bad=(status=400)=>NextResponse.json({error:'請檢查日期、關鍵詞或商品，稍後重試'},{status})
 export async function GET(req:NextRequest){
  const auth=requireSuperAdmin(req)
  if(auth instanceof NextResponse)return auth
  const {lo,hi,src}=Object.fromEntries(req.nextUrl.searchParams)
- const diff=Date.parse(hi)-Date.parse(lo)
- if(![lo,hi].every(x=>/^\d{4}-\d\d-\d\d$/.test(x))||!(diff>=0&&diff<90*86400000)||!['typed','hot','all'].includes(src))return bad()
- const [rows,rules,catalog]=await Promise.all([db.rpc('shop_search_report',{lo,hi,src}),db.from('shop_search_terms').select('*').order('term'),db.from('products').select('id,product_name').eq('is_published',true).order('product_name')])
+ if(!validPeriod({lo,hi})||!['typed','hot','all'].includes(src))return bad()
+ const previous=previousPeriod({lo,hi})
+ const compare=async()=>{
+   if(!previous)return null
+   try{
+     const result=await db.rpc('shop_search_report',{...previous,src})
+     if(result.error||!Array.isArray(result.data))return {...previous,summary:null,recordedDays:0,available:false}
+     const rows=result.data as SearchRow[]
+     return {...previous,summary:summaryOf(rows),recordedDays:dayRows(rows).length,available:true}
+   }catch{return {...previous,summary:null,recordedDays:0,available:false}}
+ }
+ const [rows,rules,catalog,comparison]=await Promise.all([db.rpc('shop_search_report',{lo,hi,src}),db.from('shop_search_terms').select('*').order('term'),db.from('products').select('id,product_name').eq('is_published',true).order('product_name'),compare()])
  if(rows.error||rules.error||catalog.error)return bad(500)
- return NextResponse.json({rows:rows.data,rules:rules.data,catalog:catalog.data},{headers:{'Cache-Control':'private,no-store'}})
+ return NextResponse.json({rows:rows.data,rules:rules.data,catalog:catalog.data,comparison},{headers:{'Cache-Control':'private,no-store'}})
 }
 export async function POST(req:NextRequest){
  const auth=requireSuperAdmin(req)
