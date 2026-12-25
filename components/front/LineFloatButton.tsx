@@ -16,8 +16,8 @@ export default function LineFloatButton() {
     return () => { window.removeEventListener('scroll', onScroll); clearTimeout(t) }
   }, [])
 
-  // 會員首頁已有直接可見的 LINE 客服入口，避免浮鈕蓋住回購與功能按鈕。
-  if (pathname === '/account') return null
+  // 會員首頁及登入、註冊頁已有直接可見的 LINE 客服入口，避免浮鈕蓋住功能按鈕和表單。
+  if (['/account', '/login', '/signup'].includes(pathname)) return null
   // 後台不顯示
   if (pathname.startsWith('/admin')) return null
   // 團購頁的商品數量按鈕在畫面右側，浮鈕會蓋住「＋」；團購頁的常見問題裡已有 LINE 連結
@@ -53,3 +53,4 @@ export default function LineFloatButton() {
     </a>
   )
 }
+
