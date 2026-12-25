@@ -1,0 +1,96 @@
+/* Keep the dashboard's intrinsic content widths from expanding the page.
+   A one-column grid must also have a zero minimum track width. */
+.dashboard {
+  width: 100%;
+  min-width: 0;
+  max-width: 1320px;
+  overflow-wrap: anywhere;
+}
+
+.ordersGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+  min-width: 0;
+  width: 100%;
+}
+
+@media (min-width: 1280px) {
+  .ordersGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.panel {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.panelHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .375rem .75rem;
+}
+
+.orderRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 42%);
+  align-items: start;
+  gap: .625rem;
+  min-width: 0;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.orderInfo, .orderMeta, .orderRight {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.orderMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .125rem .5rem;
+}
+
+.orderRight {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: .25rem;
+  text-align: right;
+}
+
+.orderRight > * {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.campaignStats {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: .5rem;
+  width: 100%;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.campaignStats > * { min-width: 0; }
+
+/* Preserve all fields when system font size is increased on small phones. */
+:global(html[data-big-text]) .orderRow {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:global(html[data-big-text]) .orderRight {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  text-align: left;
+}

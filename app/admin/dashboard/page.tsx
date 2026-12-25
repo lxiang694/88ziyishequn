@@ -7,6 +7,7 @@ import { ADMIN_ITEMS, canUseAdminItem } from '@/lib/adminNavigation'
 import AdminIcon from '@/components/admin/AdminIcon'
 import OverviewChart from '@/components/admin/OverviewChart'
 import GroupBuyDashboard, { type GroupBuySummary } from '@/components/admin/GroupBuyDashboard'
+import styles from '@/components/admin/dashboardLayout.module.css'
 
 type Me = { name: string; permissions: string[]; role_key: string }
 type RecentOrder = { id: number; order_no: string; customer_name: string; order_status: string; total_amount: number; created_at: string }
@@ -53,8 +54,8 @@ function StatCard({ label, value, previous, full, format = number, icon, href }:
 }
 
 function Panel({ title, href, children, linkLabel = '查看全部' }: { title: string; href?: string; children: React.ReactNode; linkLabel?: string }) {
-  return <section className="rounded-2xl bg-white border border-[#dfe8e2] p-4 sm:p-5 min-w-0">
-    <div className="flex items-center justify-between gap-3 mb-3"><h2 className="font-bold text-lg text-[#203e32]">{title}</h2>
+  return <section className={`${styles.panel} rounded-2xl bg-white border border-[#dfe8e2] p-4 sm:p-5`}>
+    <div className={`${styles.panelHead} mb-3`}><h2 className="font-bold text-lg text-[#203e32] min-w-0">{title}</h2>
       {href && <Link href={href} className="text-sm font-semibold text-[#2d7255] flex items-center gap-1 shrink-0">{linkLabel}<AdminIcon name="right" className="h-4 w-4" /></Link>}
     </div>{children}
   </section>
@@ -121,7 +122,7 @@ export default function DashboardPage() {
   const dateLabel = day.replaceAll('-','/')
   const unavailable = !!data && ((access?.sales && !sales) || (access?.traffic && !traffic))
   return (
-    <div className="mx-auto max-w-[1320px] space-y-5 sm:space-y-6">
+    <div className={`${styles.dashboard} mx-auto space-y-5 sm:space-y-6`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><p className="text-sm font-medium text-[#698074]">{dateLabel} · 台灣時間</p>
           <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-[#203e32] mt-1">營運總覽</h1>
@@ -194,13 +195,15 @@ export default function DashboardPage() {
         </div>
       </section>}
 
-      <div className="grid gap-4 xl:grid-cols-2 items-start">
+      <div className={styles.ordersGrid}>
         {access?.orders && <Panel title="最新商城訂單" href="/admin/orders">
           {recent===null ? <p className="py-6 text-center text-sm text-[#71877b]">{loading?'載入中…':'暫時無法取得訂單'}</p> : recent.length===0 ? <p className="py-6 text-center text-sm text-[#71877b]">目前沒有訂單</p> :
-            <ul className="divide-y divide-[#edf1ed]">{recent.map(o=><li key={o.id}><Link href={`/admin/orders/${o.id}`} className="flex items-center gap-2.5 py-3 min-w-0 hover:bg-[#f6f9f6]">
-              <div className="min-w-0 flex-1"><p className="text-[14px] font-bold truncate text-[#29483a]">{o.customer_name}<span className="ml-2 text-[12px] font-normal text-[#71877b]">{shortTime(o.created_at,day)}</span></p><p className="text-[12px] truncate mt-0.5 text-[#71877b] tabular-nums">{o.order_no}</p></div>
-              <span className={`shrink-0 rounded-md px-2 py-1 text-xs font-semibold ${statusStyle[o.order_status]||'bg-gray-100 text-gray-600'}`}>{o.order_status}</span>
-              {access.sales && <span className="text-right text-sm font-bold shrink-0 text-[#29483a] tabular-nums">{formatPrice(o.total_amount)}</span>}
+            <ul className="divide-y divide-[#edf1ed]">{recent.map(o=><li key={o.id}><Link href={`/admin/orders/${o.id}`} className={`${styles.orderRow} py-3 hover:bg-[#f6f9f6]`}>
+              <div className={styles.orderInfo}><div className={styles.orderMeta}><span className="text-[14px] font-bold text-[#29483a]">{o.customer_name}</span><span className="text-[13px] text-[#71877b] tabular-nums">{shortTime(o.created_at,day)}</span></div><p className="text-[13px] mt-0.5 text-[#71877b] tabular-nums">{o.order_no}</p></div>
+              <div className={styles.orderRight}>
+                <span className={`rounded-md px-2 py-1 text-[13px] font-semibold ${statusStyle[o.order_status]||'bg-gray-100 text-gray-600'}`}>{o.order_status}</span>
+                {access.sales && <span className="text-sm font-bold text-[#29483a] tabular-nums">{formatPrice(o.total_amount)}</span>}
+              </div>
             </Link></li>)}</ul>}
         </Panel>}
         {canGroup && (group ? (group.campaigns.length>0 || group.recent.length>0) ? <GroupBuyDashboard data={group} /> : <Panel title="團購" href="/admin/group-buy"><p className="text-sm text-[#71877b] py-4">目前沒有團購檔期</p></Panel> : <Panel title="團購" href="/admin/group-buy"><p className="text-sm text-[#71877b] py-4">{loading?'載入中…':'暫時無法取得團購資料'}</p></Panel>)}
