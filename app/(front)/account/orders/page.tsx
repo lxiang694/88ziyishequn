@@ -6,15 +6,18 @@ import { useRouter } from 'next/navigation'
 import { useRequireUser } from '@/components/front/UserAuthContext'
 import OrderProgress from '@/components/front/account/OrderProgress'
 import { useMemberOrders } from '@/components/front/account/useMemberOrders'
-import { isActiveOrder, orderStage, type MemberOrder } from '@/lib/memberOrders'
+import { isActiveOrder, memberOrderQuickStatus, orderStage, type MemberOrder, type MemberOrderQuickStatus } from '@/lib/memberOrders'
 import { formatPrice, formatDateTime } from '@/lib/utils'
 
-type Tab = 'all' | 'active' | 'done' | 'cancelled'
+type Tab = 'all' | 'active' | 'done' | 'cancelled' | MemberOrderQuickStatus
+const QUICK_TABS: { key: MemberOrderQuickStatus; label: string }[] = [
+  { key: 'processing', label: '處理中' }, { key: 'shipped', label: '已出貨' }, { key: 'pickup', label: '待取貨' },
+]
 const TABS: { key: Tab; label: string }[] = [
   { key: 'all', label: '全部' }, { key: 'active', label: '進行中' }, { key: 'done', label: '已完成' }, { key: 'cancelled', label: '已取消' },
 ]
 const inTab = (o: MemberOrder, t: Tab) =>
-  t === 'all' || (t === 'active' && isActiveOrder(o)) || (t === 'done' && orderStage(o).done) || (t === 'cancelled' && o.status === '已取消')
+  t === memberOrderQuickStatus(o) || t === 'all' || (t === 'active' && isActiveOrder(o)) || (t === 'done' && orderStage(o).done) || (t === 'cancelled' && o.status === '已取消')
 
 /**
  * 我的訂單：一般訂單＋團購訂單，依狀態分頁籤。
@@ -24,13 +27,13 @@ const inTab = (o: MemberOrder, t: Tab) =>
 export default function MemberOrdersPage() {
   const router = useRouter()
   const { user, loading } = useRequireUser()
-  const { orders, loading: loadingOrders, reorder, reviewable } = useMemberOrders(!!user)
+  const { orders, loading: loadingOrders, error: ordersError, reload, reorder, reviewable } = useMemberOrders(!!user)
   const [tab, setTab] = useState<Tab>('all')
   const [open, setOpen] = useState<string | null>(null)
   // 從會員中心的「處理中／已出貨…」點進來時帶 ?tab=，直接停在那一頁籤
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('tab') as Tab | null
-    if (t && TABS.some(x => x.key === t)) setTab(t)
+    if (t && [...TABS, ...QUICK_TABS].some(x => x.key === t)) setTab(t)
   }, [])
 
   if (loading || loadingOrders) return <div className="py-20 text-center text-gray-600">載入中...</div>
@@ -38,6 +41,7 @@ export default function MemberOrdersPage() {
 
   const reviewableIds = new Set(reviewable.map(r => r.product_id))
   const list = orders.filter(o => inTab(o, tab))
+  const focusedStatus = QUICK_TABS.find(t => t.key === tab)
 
   return (
     <div className="min-h-screen bg-canvas">
@@ -47,22 +51,36 @@ export default function MemberOrdersPage() {
         </nav>
         <h1 className="mb-4 text-2xl font-bold text-gray-900">我的訂單</h1>
 
-        <div className="sticky top-16 z-10 -mx-4 mb-4 flex border-b border-gray-200 bg-canvas px-4 sm:top-20">
+        <div className="sticky top-16 z-10 -mx-4 mb-3 flex border-b border-[#E1E5D9] bg-canvas px-4 sm:top-20">
           {TABS.map(t => {
             const n = orders.filter(o => inTab(o, t.key)).length
             return (
               <button key={t.key} onClick={() => setTab(t.key)} aria-current={tab === t.key ? 'true' : undefined}
-                className={`relative flex-1 py-3 text-[15px] font-bold ${tab === t.key ? 'text-green-700' : 'text-gray-500'}`}>
-                {t.label}<span className="ml-1 text-[13px] font-semibold">{n}</span>
+                className={`relative min-w-0 flex-1 px-1 py-3 text-[14px] font-bold ${tab === t.key ? 'text-[#214D3B]' : 'text-[#526358]'}`}>
+                {t.label}<span className="ml-1 text-[13px] font-semibold">{ordersError ? '—' : n}</span>
                 {tab === t.key && <span className="absolute inset-x-3 bottom-0 h-[3px] rounded-full bg-green-600" aria-hidden />}
               </button>
             )
           })}
         </div>
 
-        {list.length === 0 ? (
+        <div className="mb-3 flex flex-wrap gap-2" aria-label="訂單狀態篩選">
+          {QUICK_TABS.map(t => (
+            <button key={t.key} type="button" onClick={() => setTab(tab === t.key ? 'all' : t.key)} aria-pressed={tab === t.key}
+              className={`min-h-[44px] rounded-xl border px-3 text-sm font-bold ${tab === t.key ? 'border-[#214D3B] bg-[#214D3B] text-white' : 'border-[#E1E5D9] bg-white text-[#214D3B]'}`}>
+              {t.label} {ordersError ? '—' : orders.filter(o => inTab(o, t.key)).length}
+            </button>
+          ))}
+        </div>
+
+        {ordersError ? (
+          <div className="rounded-2xl border border-[#E1E5D9] bg-white p-5 text-center" role="status">
+            <p className="text-[#526358]">訂單暫時無法取得，請重新載入。</p>
+            <button type="button" onClick={() => reload()} className="mt-3 min-h-[44px] rounded-xl bg-[#214D3B] px-4 text-sm font-bold text-white">重新載入</button>
+          </div>
+        ) : list.length === 0 ? (
           <div className="rounded-3xl bg-white p-10 text-center shadow-sm">
-            <p className="text-gray-600">{orders.length ? '這裡沒有訂單' : '還沒有訂單'}</p>
+            <p className="text-gray-600">{focusedStatus ? `目前沒有${focusedStatus.label}的訂單` : orders.length ? '這裡沒有訂單' : '還沒有訂單'}</p>
             {!orders.length && <Link href="/shop" className="mt-4 inline-block rounded-xl bg-green-700 px-6 py-3 font-bold text-white">去逛逛</Link>}
           </div>
         ) : (

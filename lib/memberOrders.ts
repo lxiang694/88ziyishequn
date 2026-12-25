@@ -89,6 +89,16 @@ export function isReadyForPickup(o: MemberOrder, now = Date.now()): boolean {
   return o.kind === 'shop' && o.status === '已到店' && !arrivedLongAgo(o, now)
 }
 
+export type MemberOrderQuickStatus = 'processing' | 'shipped' | 'pickup'
+
+/** 會員中心數量與訂單捷徑共用分類，維持原有進度及取貨提醒規則。 */
+export function memberOrderQuickStatus(o: MemberOrder, now = Date.now()): MemberOrderQuickStatus | null {
+  if (isReadyForPickup(o, now)) return 'pickup'
+  const stage = orderStage(o, now)
+  if (stage.cancelled || stage.done) return null
+  return stage.current === (o.kind === 'shop' ? 2 : 1) ? 'shipped' : 'processing'
+}
+
 /** 常買的規格（依購買次數），做「再買一次」用；只算一般訂單、未取消 */
 export function frequentVariants(orders: MemberOrder[], limit = 6): { product_id: number; variant_id: number; times: number; last_at: string }[] {
   const m = new Map<number, { product_id: number; variant_id: number; times: number; last_at: string }>()
