@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { frequentVariants, isActiveOrder, isReadyForPickup, orderStage, reviewableProductIds, type MemberOrder } from '../lib/memberOrders.ts'
+import { frequentVariants, isActiveOrder, isReadyForPickup, memberOrderQuickStatus, orderStage, reviewableProductIds, type MemberOrder } from '../lib/memberOrders.ts'
 
 const item = (product_id: number, variant_id: number) => ({ name: '醣溜溜', variant: '1瓶', quantity: 1, subtotal: 930, image: null, product_id, variant_id })
 const o = (status: string, extra: Partial<MemberOrder> = {}): MemberOrder => ({
@@ -73,4 +73,20 @@ test('後台出貨滿 10 天，會員看到已完成', () => {
   assert.equal(gb.current, 2)
   // 其他狀態不受影響
   assert.equal(orderStage(o('備貨中', { updated_at: '2026-09-01T00:00:00Z' }), now).done, false)
+})
+
+
+test('會員中心的狀態捷徑與原有訂單進度一致', () => {
+  const now = new Date('2026-10-28T00:00:00Z').getTime()
+  const current = { created_at: '2026-10-26T00:00:00Z' }
+  assert.equal(memberOrderQuickStatus(o('待確認', current), now), 'processing')
+  assert.equal(memberOrderQuickStatus(o('備貨中', current), now), 'processing')
+  assert.equal(memberOrderQuickStatus(o('已出貨', current), now), 'shipped')
+  assert.equal(memberOrderQuickStatus(o('已到店', current), now), 'pickup')
+  assert.equal(memberOrderQuickStatus(o('已取消', current), now), null)
+  assert.equal(memberOrderQuickStatus(o('已出貨', { ...current, kind: 'group_buy' }), now), 'shipped')
+  assert.equal(memberOrderQuickStatus(o('待出貨', { ...current, kind: 'group_buy' }), now), 'processing')
+  assert.equal(memberOrderQuickStatus(o('已完成', { ...current, kind: 'group_buy' }), now), null)
+  assert.equal(memberOrderQuickStatus(o('已到店', { created_at: '2026-10-01T00:00:00Z' }), now), null)
+  assert.equal(memberOrderQuickStatus(o('已出貨', { created_at: '2026-10-01T00:00:00Z' }), now), null)
 })

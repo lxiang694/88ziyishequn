@@ -21,13 +21,20 @@ export function useMemberOrders(enabled: boolean) {
   const [reviewable, setReviewable] = useState<ReviewableItem[]>([])
   const [catalog, setCatalog] = useState<Record<number, CatalogItem>>({})
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
 
   const reload = useCallback(async () => {
+    setLoading(true)
+    setError(false)
     try {
       const d = await (await authedFetch('/api/account/orders')).json()
-      if (d.success) { setOrders(d.data); setRebuy(d.rebuy || []); setReviewable(d.reviewable || []); setCatalog(d.catalog || {}) }
-    } catch {}
-    setLoading(false)
+      if (!d.success || !Array.isArray(d.data)) throw new Error('無法取得訂單')
+      setOrders(d.data); setRebuy(d.rebuy || []); setReviewable(d.reviewable || []); setCatalog(d.catalog || {})
+    } catch {
+      setError(true)
+    } finally {
+      setLoading(false)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => { if (enabled) reload() }, [enabled, reload])
@@ -56,5 +63,5 @@ export function useMemberOrders(enabled: boolean) {
     return added > 0
   }
 
-  return { orders, rebuy, reviewable, catalog, loading, reload, addToCart, reorder }
+  return { orders, rebuy, reviewable, catalog, loading, error, reload, addToCart, reorder }
 }
