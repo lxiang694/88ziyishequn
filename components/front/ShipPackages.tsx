@@ -73,32 +73,32 @@ export function CheckoutPackages({ packages, compact = false }: { packages: Ship
  */
 export function SuccessPackages({ packages, total }: { packages: ShipPackage<PackageLine>[]; total: number }) {
   return (
-    <div className="mb-5 overflow-hidden rounded-2xl border-2 border-amber-300 bg-white shadow-sm">
-      <div className="bg-amber-50 px-5 py-4">
-        <p className="text-lg font-bold text-amber-900">⚠️ 請注意：會分 {packages.length} 次取貨付款</p>
+    <div className="overflow-hidden rounded-2xl border border-[#e4d5b4] bg-white">
+      <div className="bg-[#faf5e9] px-4 py-3.5">
+        <p className="text-[16px] font-bold text-[#795624]">分 {packages.length} 次取貨付款</p>
         <p className="mt-1 text-[14px] leading-relaxed text-amber-900">
           {mixed(packages) ? '您同時買了現貨和預購商品，' : '這筆訂單的商品從不同地方出貨，'}我們會分成 {packages.length} 個包裹寄出。
-          <b>先到的包裹金額比較少是正常的，不是寄錯喔！</b>
+          <b>先到的包裹金額可能較少，請分次付款。</b>
         </p>
       </div>
       <ol className="divide-y divide-gray-100">
         {packages.map((p, i) => {
           const t = tone(p.kind)
           return (
-            <li key={i} className="flex gap-3 px-5 py-4">
+            <li key={i} className="flex gap-3 px-4 py-3">
               <span className={`mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-sm font-bold text-white ${t.dot}`}>{i + 1}</span>
               <div className="min-w-0 flex-1">
                 <p className="font-bold text-gray-900">{p.kind ? `${p.kind}包裹` : `包裹 ${i + 1}`}{packageEta(p) && `・${packageEta(p)}`}</p>
                 <ul className="mt-0.5 text-[14px] leading-relaxed text-gray-600">
                   {p.items.map(it => <li key={it.key}>{it.name}{it.variant ? `（${it.variant}）` : ''} ×{it.quantity}</li>)}
                 </ul>
-                <p className={`mt-1.5 inline-block rounded-lg px-2.5 py-1 text-[15px] font-bold tabular-nums ${t.pay}`}>取貨時付 {formatPrice(p.amount)}</p>
+                <p className={`mt-1.5 inline-block max-w-full break-words rounded-lg px-2.5 py-1 text-[15px] font-bold tabular-nums ${t.pay}`}>取貨時付 {formatPrice(p.amount)}</p>
               </div>
             </li>
           )
         })}
       </ol>
-      <div className="border-t border-gray-100 bg-gray-50 px-5 py-3 text-[13px] leading-relaxed text-gray-600">
+      <div className="border-t border-gray-100 bg-gray-50 px-4 py-3 text-sm leading-relaxed text-gray-600">
         每個包裹到店時，7-11 都會各傳一封簡訊。{packages.length} 次合計 <b className="text-gray-900">{formatPrice(total)}</b>，就是這筆訂單的總金額。
       </div>
     </div>
