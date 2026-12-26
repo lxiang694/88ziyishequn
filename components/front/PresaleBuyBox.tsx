@@ -23,19 +23,14 @@ interface Props {
     cover_image_url: string | null
     product_variants: Variant[]
   }
-  shipMonth: string
   /** true = 固定在畫面底部的行動版購買列 */
   sticky?: boolean
 }
 
 /**
- * 預售購買區。
- *
- * 走的是站上既有的購物車與結帳流程 —— 預售在使用者眼中就是一般下單，
- * 差別只在出貨時間。刻意不另做一套預售訂單系統，
- * 否則庫存扣減、訂單管理、會員訂單列表全部要再實作一次。
+ * 茶籽油購買區，沿用商城購物車與結帳流程。依規格實際庫存判斷是否可購買。
  */
-export default function PresaleBuyBox({ product, shipMonth, sticky = false }: Props) {
+export default function PresaleBuyBox({ product, sticky = false }: Props) {
   const { addItem } = useCart()
   const variants = product.product_variants.filter(v => v.is_active)
   const [selectedId, setSelectedId] = useState<number>(
@@ -68,14 +63,14 @@ export default function PresaleBuyBox({ product, shipMonth, sticky = false }: Pr
       <div className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bottom-skirt bg-white border-t border-gray-200 px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
         <div className="max-w-3xl mx-auto flex items-center gap-3">
           <div className="min-w-0">
-            <p className="text-[12px] text-gray-500 leading-tight">預計 {shipMonth} 出貨</p>
+            <p className="text-[12px] text-gray-500 leading-tight">{soldOut ? '已售完' : '現貨供應'}</p>
             <p className="font-bold text-gray-900 text-lg leading-tight">
               {selected ? formatPrice(selected.sale_price) : '—'}
             </p>
           </div>
           <button onClick={add} disabled={soldOut}
             className="flex-1 min-h-[48px] rounded-xl bg-green-700 text-white font-bold disabled:bg-gray-300 disabled:text-gray-500">
-            {soldOut ? '本批已售完' : '立即預購'}
+            {soldOut ? '已售完' : '加入購物車'}
           </button>
         </div>
       </div>
@@ -85,8 +80,9 @@ export default function PresaleBuyBox({ product, shipMonth, sticky = false }: Pr
   return (
     <div className="bg-white border-2 border-green-600 rounded-3xl p-6 shadow-sm">
       <div className="flex items-center gap-2 mb-3">
-        <span className="bg-green-700 text-white text-[13px] font-bold px-3 py-1 rounded-full">預售中</span>
-        <span className="text-[13px] text-gray-600">預計 {shipMonth} 出貨</span>
+        <span role="status" className={`text-[13px] font-bold px-3 py-1 rounded-full ${soldOut ? 'bg-gray-100 text-gray-600' : 'bg-green-700 text-white'}`}>
+          {soldOut ? '已售完' : '現貨供應'}
+        </span>
       </div>
 
       {variants.length > 1 && (
@@ -137,15 +133,14 @@ export default function PresaleBuyBox({ product, shipMonth, sticky = false }: Pr
 
       <button onClick={add} disabled={soldOut}
         className="w-full min-h-[52px] rounded-2xl bg-green-700 hover:bg-green-800 text-white font-bold text-lg transition-colors disabled:bg-gray-300 disabled:text-gray-500">
-        {soldOut ? '本批已售完' : '立即預購'}
+        {soldOut ? '已售完' : '加入購物車'}
       </button>
 
       {/* 真實訂單的社群證明；沒有近期訂單就整個不顯示 */}
       <PresaleRecentOrders />
 
       <p className="text-[13px] text-gray-500 leading-relaxed mt-3">
-        結帳後即完成預訂，出貨前會再通知您一次。
-        若因天候延後，我們會主動告知新時程，您可以選擇繼續等或退訂。
+        選擇規格及數量後加入購物車，配送方式以結帳頁為準。
       </p>
     </div>
   )
