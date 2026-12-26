@@ -86,7 +86,7 @@ export default function FrontShell({ children }: { children: ReactNode }) {
           墊片要放在頁尾「下面」—— 以前商品頁把多出來的高度墊在頁尾上面，
           頁尾「商品分類」上方就空出一大段。 */}
       <div className="md:hidden" aria-hidden style={{ height: `calc(${pathname.startsWith('/products/') ? 140 : 60}px + env(safe-area-inset-bottom))` }} />
-      <LineFloatButton />
+      {pathname !== '/order-success' && <LineFloatButton />}
       <MobileBottomNav />
       <Toaster
         position="top-center"
