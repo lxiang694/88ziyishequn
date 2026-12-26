@@ -220,19 +220,16 @@ export default function ProductDetail({ product, relatedArticles = [], recommend
             )}
           </button>
 
-          {/*
-            預售商品的出貨時間跟一般商品不同。從首頁或搜尋進到這一頁的人
-            看不到預售頁的說明，如果不講清楚，他們會以為是立即出貨。
-          */}
+          {/* 茶籽油當批採摘與壓榨日期，僅顯示於指定商品。 */}
           {product.slug === PRESALE.productSlug && (
             <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 mb-4">
-              <p className="font-bold text-amber-900 mb-1">🌿 這是預售商品</p>
+              <p className="font-bold text-amber-900 mb-1">🌿 本批茶籽油</p>
               <p className="text-amber-800 text-[15px] leading-relaxed mb-2">
-                油還在山上，現在下訂是預約今年這一批，預計 {PRESALE.shipMonth} 出貨。
+                採摘於10月中，壓榨於12月16日。
               </p>
               <Link href="/camellia-oil"
                 className="inline-flex items-center gap-1 font-bold text-amber-900 underline min-h-[44px]">
-                看完整介紹與出貨時程 →
+                查看完整介紹 →
               </Link>
             </div>
           )}
