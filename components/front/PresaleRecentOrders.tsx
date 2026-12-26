@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import type { RecentOrderPublic } from '@/lib/presale/maskIdentity'
 
 /**
- * 「最近有人預訂」的輪播區塊。
+ * 「最近有人購買」的輪播區塊。
  *
  * 資料是**真實訂單**，姓名在伺服器端就遮罩過了，電話完全不傳
  * （lib/presale/maskIdentity.ts）。沒有近期訂單時整個區塊不顯示 ——
@@ -55,7 +55,7 @@ export default function PresaleRecentOrders() {
           fading ? 'opacity-0' : 'opacity-100'}`}
       >
         <span className="font-semibold">{current.name}</span>
-        <span className="text-green-800 ml-1.5">{current.when}預訂成功</span>
+        <span className="text-green-800 ml-1.5">{current.when}下單成功</span>
       </p>
     </div>
   )
