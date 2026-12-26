@@ -8,6 +8,7 @@ import PresaleBuyBox from '@/components/front/PresaleBuyBox'
 import SocialShareButtons from '@/components/front/SocialShareButtons'
 import { SITE_URL } from '@/lib/siteUrl'
 import { jsonLdHtml } from '@/lib/jsonLd'
+import { isInStock, lowestActivePrice } from '@/lib/productPricing'
 
 // 前台頁面每 60 秒重新產生一次，期間的訪客直接拿快取（從離客人最近的
 // 節點送出），不再每次打開都查資料庫。後台改商品時會呼叫
@@ -34,14 +35,14 @@ const getProduct = cache(async () => {
 export async function generateMetadata(): Promise<Metadata> {
   const p = await getProduct()
   const description =
-    `${PRESALE.displaySpec} ${PRESALE.title}預售中，預計 ${PRESALE.shipMonth} 出貨。`
+    `${PRESALE.title}。${PRESALE.subtitle}`
     + '山上野生老茶樹，一年一收，果實自然裂開才採。'
   return {
-    title: `${PRESALE.title}預售 | 健康優選`,
+    title: `${PRESALE.title} | 健康優選`,
     description,
     alternates: { canonical: PAGE_URL },
     openGraph: {
-      title: `${PRESALE.title}．${PRESALE.displaySpec} 預售`,
+      title: PRESALE.title,
       description,
       url: PAGE_URL,
       siteName: '健康優選',
@@ -61,7 +62,8 @@ export default async function CamelliaOilPresalePage() {
   const ready = !!product && product.is_published
     && Array.isArray(product.product_variants) && product.product_variants.length > 0
 
-  const jsonLd = ready
+  const price = ready ? lowestActivePrice(product) : null
+  const jsonLd = ready && price !== null
     ? {
         '@context': 'https://schema.org',
         '@type': 'Product',
@@ -71,9 +73,8 @@ export default async function CamelliaOilPresalePage() {
         offers: {
           '@type': 'Offer',
           priceCurrency: 'TWD',
-          price: Math.min(...product.product_variants.filter((v: any) => v.is_active)
-            .map((v: any) => v.sale_price)),
-          availability: 'https://schema.org/PreOrder',
+          price,
+          availability: isInStock(product) ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
           url: PAGE_URL,
         },
       }
@@ -92,7 +93,7 @@ export default async function CamelliaOilPresalePage() {
           <nav className="flex items-center gap-2 text-sm text-gray-500 mb-6">
             <Link href="/" className="hover:text-green-700">首頁</Link>
             <span>›</span>
-            <span className="text-gray-700">{PRESALE.title}預售</span>
+            <span className="text-gray-700">{PRESALE.title}</span>
           </nav>
 
           <div className="grid lg:grid-cols-2 gap-8 lg:gap-12 items-start">
@@ -151,7 +152,7 @@ export default async function CamelliaOilPresalePage() {
               )}
 
               {ready ? (
-                <PresaleBuyBox product={product} shipMonth={PRESALE.shipMonth} />
+                <PresaleBuyBox product={product} />
               ) : (
                 <div className="bg-amber-50 border-2 border-amber-300 rounded-3xl p-6">
                   <p className="font-bold text-amber-900 mb-2">⚙️ 商品尚未建立</p>
@@ -161,7 +162,7 @@ export default async function CamelliaOilPresalePage() {
                     <code className="bg-white px-1.5 py-0.5 rounded mx-1 font-mono text-[13px]">
                       {PRESALE.productSlug}
                     </code>
-                    的商品，設定 {PRESALE.displaySpec} 規格、售價與預售數量並上架。
+                    的商品，設定 {PRESALE.displaySpec} 規格、售價與庫存數量並上架。
                   </p>
                 </div>
               )}
@@ -173,10 +174,9 @@ export default async function CamelliaOilPresalePage() {
       {/* ── 採收實況 ────────────────────────────────────── */}
       {gallery.length > 0 && (
         <section className="max-w-5xl mx-auto px-4 py-12">
-          <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">山上現在的樣子</h2>
+          <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">本批茶籽油實拍</h2>
           <p className="text-gray-600 text-[17px] leading-relaxed mb-6">
-            這些是採收現場拍的。果實會自己裂開，露出裡面的黑籽 ——
-            那是它熟了的訊號，也是可以採的訊號。
+            本批茶籽油的採收、製作及商品照片。
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {gallery.map(img => (
@@ -222,13 +222,12 @@ export default async function CamelliaOilPresalePage() {
         </div>
       </section>
 
-      {/* ── 預售時程 ────────────────────────────────────── */}
+      {/* ── 產製紀錄 ────────────────────────────────────── */}
       <section className="bg-green-50">
         <div className="max-w-5xl mx-auto px-4 py-12">
           <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">從樹上到您手上</h2>
           <p className="text-gray-700 text-[17px] leading-relaxed mb-8">
-            這是預售，因為油還沒榨。下面每一步都急不得 ——
-            提早做只會讓油變差，所以我們選擇讓您先排隊，而不是先出貨。
+            {PRESALE.subtitle}
           </p>
           <ol className="space-y-4">
             {PRESALE.timeline.map((t, i) => (
@@ -273,10 +272,10 @@ export default async function CamelliaOilPresalePage() {
           <div className="bg-gradient-to-br from-green-700 to-emerald-600 rounded-3xl p-8 text-center">
             <h2 className="text-2xl sm:text-3xl font-bold text-white mb-2">今年這一批，採完就沒有了</h2>
             <p className="text-green-50 text-[17px] leading-relaxed mb-6">
-              野生茶樹一年一收，落果量看天。現在預訂，{PRESALE.shipMonth} 新油出來直接寄給您。
+              請依下方顯示的庫存選擇適合您的規格與數量。
             </p>
             <div className="bg-white rounded-2xl p-5 text-left">
-              <PresaleBuyBox product={product} shipMonth={PRESALE.shipMonth} />
+              <PresaleBuyBox product={product} />
             </div>
           </div>
         </section>
@@ -285,7 +284,7 @@ export default async function CamelliaOilPresalePage() {
       <div className="max-w-3xl mx-auto px-4">
         <SocialShareButtons
           url={PAGE_URL}
-          title={`${PRESALE.title}．${PRESALE.displaySpec} 預售中`}
+          title={PRESALE.title}
           heading="有喜歡煮菜的朋友嗎"
           subtext="這一批數量有限，分享給他"
           theme="green"
@@ -301,7 +300,7 @@ export default async function CamelliaOilPresalePage() {
       </div>
 
       {/* 行動版底部購買列 */}
-      {ready && <PresaleBuyBox product={product} shipMonth={PRESALE.shipMonth} sticky />}
+      {ready && <PresaleBuyBox product={product} sticky />}
     </div>
   )
 }
