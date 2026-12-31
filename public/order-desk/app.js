@@ -4,7 +4,9 @@ document.querySelectorAll('[data-i]').forEach(e=>e.innerHTML=icon(e.dataset.i))
 const blank=()=>({name:'',phone:'',shop:'',addr:'',repeat:false,last:false,items:[],memo:'',source:'',id:null})
 const modal=$('modal')
 let state=blank(),saved=[],toastTimer,dirty=false,mode=0
-const unit=r=>r.id<0?0:catalog[r.id].v[r.v][1], max=r=>r.id<0?99:catalog[r.id].v[r.v][2],total=()=>state.items.reduce((a,r)=>a+unit(r)*r.n,0)
+// 與 lib/quickOrder/domain.ts 的後台下單驗證一致，跨層測試會核對此上限。
+const MAX_QTY_PER_ITEM=99999
+const unit=r=>r.id<0?0:catalog[r.id].v[r.v][1], max=r=>r.id<0?99:Math.min(catalog[r.id].v[r.v][2],MAX_QTY_PER_ITEM),total=()=>state.items.reduce((a,r)=>a+unit(r)*r.n,0)
 const qty=()=>state.items.reduce((a,r)=>a+r.n,0),unresolved=()=>state.items.some(r=>r.quantityInput!==undefined||r.id<0||r.n>max(r))
 const named=r=>r.id<0?r.title:catalog[r.id].name
 const spec=r=>r.id<0?'請確認商品':catalog[r.id].v[r.v][0]
@@ -21,6 +23,7 @@ function packLine(r){
 }
 function quantityWarning(r){
  if(r.quantityInput!==undefined)return '<small class="pending">請輸入大於 0 的整數</small>'
+ if(r.id>=0&&r.n>MAX_QTY_PER_ITEM)return '<small class="pending">單項最多 '+MAX_QTY_PER_ITEM.toLocaleString('en-US')+' 件</small>'
  return r.n>max(r)?'<small class="pending">僅剩 '+max(r)+' 組</small>':''
 }
 function quantityCheck(r){return r.check?'<small class="pending">請核對原文「'+esc(r.title)+'」</small>':''}
@@ -162,7 +165,7 @@ function submitOrder(){
  const invalid=state.items.findIndex(x=>x.quantityInput!==undefined)
  if(invalid>=0){const input=$('qty-'+invalid);input.focus();input.scrollIntoView({block:'center',behavior:'smooth'});return toast('請先輸入正確的商品數量')}
  const k=state.items.findIndex(x=>x.id<0||x.n>max(x))
- if(k>=0){const r=state.items[k];return openBox('請先確認商品',esc(named(r))+(r.id<0?' 有多個可能選項，請確認顧客需要的商品。':' 目前數量超出庫存，請先調整。'),r.id<0?btn('選擇商品','editItem('+k+')'):btn('返回清單','closeDialog()'))}
+ if(k>=0){const r=state.items[k];return openBox('請先確認商品',esc(named(r))+(r.id<0?' 有多個可能選項，請確認顧客需要的商品。':r.n>MAX_QTY_PER_ITEM?' 超過單項數量上限 '+MAX_QTY_PER_ITEM.toLocaleString('en-US')+' 件，請先調整。':' 目前數量超出庫存，請先調整。'),r.id<0?btn('選擇商品','editItem('+k+')'):btn('返回清單','closeDialog()'))}
  if(!state.name.trim())return contact('receiver','請填寫收件人姓名')
  if(!/^09[0-9]{8}$/.test(state.phone))return contact('tel','手機需為 09 開頭的 10 碼')
  if(!state.store)return contact('searchStore','請選擇正確的取貨門市')

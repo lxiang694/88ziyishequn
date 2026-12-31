@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ORDER_SOURCES, isValidSource, parseResolvedItems, QuickOrderInputError } from '../lib/quickOrder/domain.ts'
+import { ORDER_SOURCES, isValidSource, parseResolvedItems, QuickOrderInputError, MAX_QTY_PER_ITEM } from '../lib/quickOrder/domain.ts'
 
 test('來源白名單', () => {
   assert.ok(isValidSource('line_dm'))
@@ -26,5 +26,16 @@ test('品項驗證：擋掉沒選規格、數量異常、空陣列', () => {
   assert.throws(() => parseResolvedItems([]), QuickOrderInputError)
   assert.throws(() => parseResolvedItems([{ product_id: 1, quantity: 1 }]), QuickOrderInputError)
   assert.throws(() => parseResolvedItems([{ product_id: 1, variant_id: 11, quantity: 0 }]), QuickOrderInputError)
-  assert.throws(() => parseResolvedItems([{ product_id: 1, variant_id: 11, quantity: 1000 }]), QuickOrderInputError)
+  assert.throws(() => parseResolvedItems([{ product_id: 1, variant_id: 11, quantity: 1.5 }]), QuickOrderInputError)
+  assert.throws(() => parseResolvedItems([{ product_id: 1, variant_id: 11, quantity: -1 }]), QuickOrderInputError)
+  assert.throws(() => parseResolvedItems([{ product_id: 1, variant_id: 11, quantity: MAX_QTY_PER_ITEM + 1 }]), /超過單項上限/)
+})
+
+
+test('後台代購可送出 4200 件及五位數上限，仍拒絕超限數量', () => {
+  for (const quantity of [1000, 4200, MAX_QTY_PER_ITEM]) {
+    const item = { product_id: 1, variant_id: 11, quantity }
+    assert.deepEqual(parseResolvedItems([item]), [item])
+  }
+  assert.equal(MAX_QTY_PER_ITEM, 99_999)
 })
