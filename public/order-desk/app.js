@@ -5,7 +5,7 @@ const blank=()=>({name:'',phone:'',shop:'',addr:'',repeat:false,last:false,items
 const modal=$('modal')
 let state=blank(),saved=[],toastTimer,dirty=false,mode=0
 const unit=r=>r.id<0?0:catalog[r.id].v[r.v][1], max=r=>r.id<0?99:catalog[r.id].v[r.v][2],total=()=>state.items.reduce((a,r)=>a+unit(r)*r.n,0)
-const qty=()=>state.items.reduce((a,r)=>a+r.n,0),unresolved=()=>state.items.some(r=>r.id<0||r.n>max(r))
+const qty=()=>state.items.reduce((a,r)=>a+r.n,0),unresolved=()=>state.items.some(r=>r.quantityInput!==undefined||r.id<0||r.n>max(r))
 const named=r=>r.id<0?r.title:catalog[r.id].name
 const spec=r=>r.id<0?'請確認商品':catalog[r.id].v[r.v][0]
 function displayPack(label){
@@ -19,6 +19,11 @@ function packLine(r){
  const p=displayPack(spec(r))
  return p&&p.count>0?'<small class="pack-total">實際數量 '+p.count*r.n+' '+p.unit+'</small>':''
 }
+function quantityWarning(r){
+ if(r.quantityInput!==undefined)return '<small class="pending">請輸入大於 0 的整數</small>'
+ return r.n>max(r)?'<small class="pending">僅剩 '+max(r)+' 組</small>':''
+}
+function quantityCheck(r){return r.check?'<small class="pending">請核對原文「'+esc(r.title)+'」</small>':''}
 function photo(id){
  if(id<0)return '<div class="photo pending">'+icon('CircleAlert')+'</div>'
  if(!catalog[id].img)return '<div class="photo">'+icon('Package')+'</div>'
@@ -60,15 +65,55 @@ function render(){
  $('channel').value=state.channel||'line_dm';renderWarnings()
  $('count').textContent=state.items.length
  $('lines').innerHTML=state.items.length?'<div class="tableHead"><span>商品／規格</span><span>數量</span><span>小計</span></div>'+state.items.map((r,i)=>{
- const n=esc(named(r));return '<div class="item"><div class="product">'+photo(r.id)+'<div class="desc"><b>'+n+'</b>'+(r.check?'<small class="pending">請核對原文「'+esc(r.title)+'」</small>':'')+'<button class="spec '+(r.id<0?'pending':'')+'" onclick="editItem('+i+')" aria-label="選擇 '+n+' 規格">'+esc(spec(r))+(r.id<0?'':' · '+money(unit(r)))+icon('ChevronDown')+'</button>'+packLine(r)+(r.n>max(r)?'<small class="pending">僅剩 '+max(r)+' 組</small>':'')+'</div></div><div class="quantity"><button aria-label="減少'+n+'" onclick="inc('+i+',-1)" '+(r.n<=1?'disabled':'')+'>'+icon('Minus')+'</button><b>'+r.n+'</b><button aria-label="增加'+n+'" onclick="inc('+i+',1)" '+(r.n>=max(r)?'disabled':'')+'>'+icon('Plus')+'</button></div><div class="amount">'+(r.id<0?'待確認':money(unit(r)*r.n))+'</div><button class="remove" aria-label="刪除'+n+'" onclick="removeItem('+i+')">'+icon('Trash2')+'</button></div>'
+ const n=esc(named(r));return '<div class="item"><div class="product">'+photo(r.id)+'<div class="desc"><b>'+n+'</b>'+'<span id="qty-check-'+i+'">'+quantityCheck(r)+'</span>'+'<button class="spec '+(r.id<0?'pending':'')+'" onclick="editItem('+i+')" aria-label="選擇 '+n+' 規格">'+esc(spec(r))+(r.id<0?'':' · '+money(unit(r)))+icon('ChevronDown')+'</button>'+'<span id="qty-pack-'+i+'">'+packLine(r)+'</span><span id="qty-warning-'+i+'">'+quantityWarning(r)+'</span>'+'</div></div><div class="quantity"><button id="qty-minus-'+i+'" type="button" aria-label="減少'+n+'" onclick="inc('+i+',-1)" '+(r.n<=1?'disabled':'')+'>'+icon('Minus')+'</button><input id="qty-'+i+'" class="qty-input" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="'+n+' 數量" aria-invalid="'+(r.quantityInput!==undefined)+'" value="'+esc(r.quantityInput??r.n)+'" onfocus="this.select()" oninput="editQuantity('+i+',this)" onblur="finishQuantity('+i+',this)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();this.blur()}"><button id="qty-plus-'+i+'" type="button" aria-label="增加'+n+'" onclick="inc('+i+',1)" '+(r.n>=max(r)?'disabled':'')+'>'+icon('Plus')+'</button></div><div class="amount" id="qty-amount-'+i+'">'+(r.id<0?'待確認':money(unit(r)*r.n))+'</div><button class="remove" aria-label="刪除'+n+'" onclick="removeItem('+i+')">'+icon('Trash2')+'</button></div>'
  }).join(''):'<div class="empty"><span class="emptyIcon">'+icon('ShoppingBag')+'</span>解析訊息，或手動新增商品</div>'
  $('memoBar').innerHTML=btn(esc(state.memo||'新增訂單備註'),'note()','','NotebookPen')
  renderContact()
- $('bill').innerHTML='<div class="billLine"><span>商品小計（'+qty()+' 件）</span><span>'+money(total())+'</span></div><div class="billLine"><span>結帳</span><span class="green">取貨時付款</span></div><div class="billLine"><span>付款方式</span><span>取貨付款</span></div><div class="between total"><span>'+(unresolved()?'暫計金額':'應付總額')+'</span><strong>'+money(total())+'</strong></div>'
- $('mobilePrice').innerHTML='<small>'+(unresolved()?'暫計':'合計')+' · '+qty()+' 件</small><b>'+money(total())+'</b>'
+ renderSummary()
  $('badge').textContent=saved.length||''
 }
-function inc(i,n){const r=state.items[i];r.n+=n;if(r.requested_count){const p=r.id>=0&&displayPack(spec(r));r.check=!!r.check||!p||p.unit!==r.requested_unit||p.count*r.n!==r.requested_count;r.requested_count=null;r.requested_unit=null}dirty=true;render()}
+function renderSummary(){
+ $('bill').innerHTML='<div class="billLine"><span>商品小計（'+qty()+' 件）</span><span>'+money(total())+'</span></div><div class="billLine"><span>結帳</span><span class="green">取貨時付款</span></div><div class="billLine"><span>付款方式</span><span>取貨付款</span></div><div class="between total"><span>'+(unresolved()?'暫計金額':'應付總額')+'</span><strong>'+money(total())+'</strong></div>'
+ $('mobilePrice').innerHTML='<small>'+(unresolved()?'暫計':'合計')+' · '+qty()+' 件</small><b>'+money(total())+'</b>'
+}
+// Keep the input mounted while typing so the mobile keyboard and caret remain in place.
+function setQuantity(i,n){
+ const r=state.items[i]
+ if(!r||!Number.isSafeInteger(n)||n<1)return
+ if(r.n!==n){
+  r.n=n
+  if(r.requested_count){const p=r.id>=0&&displayPack(spec(r));r.check=!!r.check||!p||p.unit!==r.requested_unit||p.count*r.n!==r.requested_count;r.requested_count=null;r.requested_unit=null}
+ }
+ delete r.quantityInput
+ dirty=true
+}
+function renderQuantity(i,input){
+ const r=state.items[i]
+ input.setAttribute('aria-invalid',String(r.quantityInput!==undefined))
+ $('qty-minus-'+i).disabled=r.n<=1
+ $('qty-plus-'+i).disabled=r.n>=max(r)
+ $('qty-check-'+i).innerHTML=quantityCheck(r)
+ $('qty-pack-'+i).innerHTML=packLine(r)
+ $('qty-warning-'+i).innerHTML=quantityWarning(r)
+ $('qty-amount-'+i).textContent=r.id<0?'待確認':money(unit(r)*r.n)
+ updateStatus();renderSummary()
+}
+function editQuantity(i,input){
+ const r=state.items[i], raw=input.value.normalize('NFKC')
+ const n=Number(raw)
+ if(/^\d+$/.test(raw)&&Number.isSafeInteger(n)&&n>=1){setQuantity(i,n)}
+ else{r.quantityInput=input.value;dirty=true}
+ renderQuantity(i,input)
+}
+function finishQuantity(i,input){
+ const r=state.items[i]
+ if(r.quantityInput===undefined)input.value=String(r.n)
+}
+function inc(i,n){
+ const r=state.items[i],next=r.n+n
+ if(next<1||(n>0&&next>max(r)))return
+ setQuantity(i,next);render()
+}
 function removeItem(i){state.items.splice(i,1);dirty=true;render();toast('已從確認單移除')}
 function note(){openBox('訂單備註','<textarea id="note" aria-label="訂單備註" rows="4" maxlength="200" placeholder="例如：方便的話，請一起寄出。">'+esc(state.memo)+'</textarea>',btn('儲存備註','saveNote()'))}
 function saveNote(){state.memo=$('note').value.trim();dirty=true;closeDialog();render()}
@@ -114,6 +159,8 @@ function submitOrder(){
  if(busy)return
  if(state.source!==$('msg').value.trim())return openBox('訊息還沒解析','目前商品清單可能與最新訊息不同。請重新解析，或確認使用目前手動整理的清單。',btn('依目前清單建立訂單','useManual()')+($('msg').value.trim()?btn('重新解析','parseNow(false)','outline'):''))
  if(!state.items.length)return choose()
+ const invalid=state.items.findIndex(x=>x.quantityInput!==undefined)
+ if(invalid>=0){const input=$('qty-'+invalid);input.focus();input.scrollIntoView({block:'center',behavior:'smooth'});return toast('請先輸入正確的商品數量')}
  const k=state.items.findIndex(x=>x.id<0||x.n>max(x))
  if(k>=0){const r=state.items[k];return openBox('請先確認商品',esc(named(r))+(r.id<0?' 有多個可能選項，請確認顧客需要的商品。':' 目前數量超出庫存，請先調整。'),r.id<0?btn('選擇商品','editItem('+k+')'):btn('返回清單','closeDialog()'))}
  if(!state.name.trim())return contact('receiver','請填寫收件人姓名')
@@ -269,6 +316,6 @@ async function share(){
  finally{busy=false;$('createOrder').disabled=false}
 }
 render()
-function help(){openBox('操作說明','<h3>貼上訊息</h3><p>新訂單貼上後自動解析。修改原文後，請按重新解析。</p><h3>核對訂單</h3><p>點規格可換商品或規格。橘色原文請特別核對。姓名、手機、門市可直接修改。門市辨識不確定時，從候選清單直接點選。</p><h3>送出與回覆</h3><p>核對商品與收件資料後，按「確認建立訂單」直接送出。複製確認單後請自行回覆顧客。草稿會在離開或重新整理時清除。</p>')}
+function help(){openBox('操作說明','<h3>貼上訊息</h3><p>新訂單貼上後自動解析。修改原文後，請按重新解析。</p><h3>核對訂單</h3><p>點規格可換商品或規格，點數字可直接輸入商品數量。橘色原文請特別核對。姓名、手機、門市可直接修改。門市辨識不確定時，從候選清單直接點選。</p><h3>送出與回覆</h3><p>核對商品與收件資料後，按「確認建立訂單」直接送出。複製確認單後請自行回覆顧客。草稿會在離開或重新整理時清除。</p>')}
 
 
