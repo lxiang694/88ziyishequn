@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 
-test('原頁直接修改姓名、完整電話和門市，直接建立訂單且避免重複送出', async () => {
+test('原頁直接修改姓名、電話、門市和數量，直接建立訂單且避免重複送出', async () => {
   const nodes: Record<string, any> = {}
   const orders: any[] = []
   const navigations: string[] = []
@@ -15,13 +15,13 @@ test('原頁直接修改姓名、完整電話和門市，直接建立訂單且�
       getElementById: (id: string) => nodes[id] ??= {
         dataset: {}, classList: { toggle() {} }, value: '', open: false,
         showModal() { this.open = true }, close() { this.open = false },
-        querySelector() { return {} }, focus() {}, scrollIntoView() {}
+        querySelector() { return {} }, focus() {}, scrollIntoView() {}, setAttribute(name: string, value: string) { this[name]=value }
       }
     },
     window: { scrollTo() {}, top: { location: { assign(url: string) { navigations.push(url) } } } }, setTimeout, clearTimeout, structuredClone,
     fetch: async (url: string, opts: any) => {
       let data: any
-      if (url.endsWith('/catalog')) data = [{ id: 7, product_name: '測試商品', product_variants: [{ id: 5, variant_name: 'S', sale_price: 1350, stock_qty: 3 }] }]
+      if (url.endsWith('/catalog')) data = [{ id: 7, product_name: '測試商品', product_variants: [{ id: 5, variant_name: '4瓶', sale_price: 1350, stock_qty: 2000 }] }]
       else if (url.endsWith('/parse')) data = { customer_name: '測試員', phone: '0900000000', store_query: '石碇', store, items: [{ quantity: 1, raw: '測試商品', selected: { product_id: 7, variant_id: 5 }, confident: true }] }
       else if (url.startsWith('/api/stores?')) data = [store]
       else { orders.push(JSON.parse(opts.body)); data = { order_no: 'TEST', order_id: 4321, confirm_text: '測試成功' } }
@@ -35,6 +35,35 @@ test('原頁直接修改姓名、完整電話和門市，直接建立訂單且�
       assert.equal($('receiver').value,'測試員')
       assert.equal($('tel').value,'0900000000')
       assert.equal(state.store,15)
+      assert.match($('lines').innerHTML,/inputmode="numeric"/)
+      assert.match($('lines').innerHTML,/oninput="editQuantity/)
+      const quantityInput=$('qty-0')
+      quantityInput.value='1234';editQuantity(0,quantityInput)
+      assert.equal(state.items[0].n,1234)
+      assert.equal($('qty-amount-0').textContent,'NT$1,665,900')
+      assert.match($('qty-pack-0').innerHTML,/4936 瓶/)
+      quantityInput.value='２';editQuantity(0,quantityInput);finishQuantity(0,quantityInput)
+      assert.equal(quantityInput.value,'2')
+      assert.equal(state.items[0].n,2)
+      assert.equal($('qty-amount-0').textContent,'NT$2,700')
+      assert.ok($('mobilePrice').innerHTML.includes('2 件</small><b>NT$2,700'))
+      quantityInput.value='';editQuantity(0,quantityInput)
+      assert.equal(quantityInput['aria-invalid'],'true')
+      assert.equal(unresolved(),true)
+      submitOrder();assert.equal(orders.length,0)
+      quantityInput.value='1.5';editQuantity(0,quantityInput)
+      assert.equal(state.items[0].n,2)
+      quantityInput.value='2001';editQuantity(0,quantityInput)
+      assert.equal(unresolved(),true)
+      assert.match($('qty-warning-0').innerHTML,/僅剩 2000 組/)
+      submitOrder();assert.equal(orders.length,0)
+      closeDialog()
+      quantityInput.value='2000';editQuantity(0,quantityInput);finishQuantity(0,quantityInput)
+      assert.equal(unresolved(),false)
+      assert.equal($('qty-plus-0').disabled,true)
+      quantityInput.value='3';editQuantity(0,quantityInput)
+      inc(0,-1);assert.equal(state.items[0].n,2)
+      assert.ok($('mobilePrice').innerHTML.includes('2 件</small><b>NT$2,700'))
       assert.match($('storeSelected').innerHTML,/石錠.*211594/)
       $('receiver').oninput({target:{value:'修改測試'}})
       $('tel').oninput({target:{value:'0900-111-111'}})
@@ -56,6 +85,7 @@ test('原頁直接修改姓名、完整電話和門市，直接建立訂單且�
       assert.equal(orders[0].customer_name,'修改測試')
       assert.equal(orders[0].phone,'0900111111')
       assert.equal(orders[0].store_id,15)
+      assert.equal(orders[0].items[0].quantity,2)
       assert.equal($('receiver').value,'');assert.equal($('tel').value,'')
       assert.match(modal.innerHTML,/查看訂單/);assert.doesNotMatch(modal.innerHTML,/下一筆/)
       viewOrder();assert.equal(navigations[0],'/admin/orders/4321')
