@@ -33,7 +33,8 @@ export const DEFAULT_QUICK_ORDER_SOURCE: OrderSource = 'line_dm'
 export const QUICK_ORDER_PERMISSION = 'orders.create'
 
 export const MAX_ITEMS_PER_ORDER = 20
-export const MAX_QTY_PER_ITEM = 999
+// 後台代購可將 1 元規格的數量作為金額；仍由 RPC 檢查實際庫存。
+export const MAX_QTY_PER_ITEM = 99_999
 
 export interface ResolvedItem {
   product_id: number
@@ -72,8 +73,11 @@ export function parseResolvedItems(raw: unknown): ResolvedItem[] {
       || !Number.isInteger(variant_id) || variant_id <= 0) {
       throw new QuickOrderInputError(`第 ${i + 1} 項商品尚未選定規格`)
     }
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QTY_PER_ITEM) {
-      throw new QuickOrderInputError(`第 ${i + 1} 項的數量不正確`)
+    if (!Number.isSafeInteger(quantity) || quantity < 1) {
+      throw new QuickOrderInputError(`第 ${i + 1} 項的數量必須為正整數`)
+    }
+    if (quantity > MAX_QTY_PER_ITEM) {
+      throw new QuickOrderInputError(`第 ${i + 1} 項數量超過單項上限 ${MAX_QTY_PER_ITEM.toLocaleString('en-US')} 件`)
     }
     // 同一個規格出現兩次，庫存會被扣兩次而畫面只顯示一行，
     // 結帳頁不會發生（購物車會合併），但手動加商品會。
